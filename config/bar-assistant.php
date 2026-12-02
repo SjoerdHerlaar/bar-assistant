@@ -104,7 +104,7 @@ return [
         'model' => env('GEN_AI_MODEL', null),
         'provider_image' => env('GEN_AI_IMAGE_PROVIDER', null),
         'model_image' => env('GEN_AI_IMAGE_MODEL', null),
-        'timeout' => env('GEN_AI_TIMEOUT', 120),
-        'image_supports_reference' => env('GEN_AI_IMAGE_SUPPORTS_REFERENCE', true),
+        'provider_classification' => env('GEN_AI_CLASSIFICATION_PROVIDER', null),
+        'timeout' => env('GEN_AI_TIMEOUT', 180),
     ],
 ];

@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\DB;
 use Kami\Cocktail\Models\Cocktail;
 use Kami\Cocktail\Models\Ingredient;
 use Illuminate\Support\Facades\Validator;
+use Kami\Cocktail\Rules\ImageBelongsToBar;
 use Kami\Cocktail\Rules\ResourceBelongsToBar;
 use Illuminate\Http\Resources\Json\JsonResource;
 use Kami\Cocktail\Http\Requests\IngredientRequest;
@@ -39,6 +40,8 @@ class IngredientController extends Controller
             new OAT\Property(property: 'name_exact', type: 'string', description: 'Filter by ingredient name(s) (exact match)'),
             new OAT\Property(property: 'origin', type: 'string', description: 'Filter by ingredient origin name(s). Comma separated list of origin names. Exact match.'),
             new OAT\Property(property: 'distillery', type: 'string', description: 'Filter by ingredient distillery name(s). Comma separated list of distillery names. Exact match.'),
+            new OAT\Property(property: 'taste_descriptor', type: 'string', description: 'Filter by attached taste descriptor name(s). Comma separated list of descriptor names. Case-insensitive match.'),
+            new OAT\Property(property: 'taste_descriptor_match', type: 'string', enum: ['any', 'all'], description: 'How to combine multiple `taste_descriptor` values. `any` (default) matches ingredients with at least one of the given descriptors, `all` matches ingredients that have every given descriptor.'),
             new OAT\Property(property: 'created_user_id', type: 'string', description: 'Filter by user(s) who created the ingredient'),
             new OAT\Property(property: 'on_shopping_list', type: 'boolean', description: 'Show only ingredients that are on the shopping list'),
             new OAT\Property(property: 'on_shelf', type: 'boolean', description: 'Show only ingredients that are on the shelf'),
@@ -64,6 +67,10 @@ class IngredientController extends Controller
                 ])),
                 new OAT\Property(property: 'distilleries', type: 'array', items: new OAT\Items(type: 'object', required: ['name'], properties: [
                     new OAT\Property(property: 'name', type: 'string'),
+                ])),
+                new OAT\Property(property: 'taste_descriptors', type: 'array', items: new OAT\Items(type: 'object', required: ['name'], properties: [
+                    new OAT\Property(property: 'name', type: 'string'),
+                    new OAT\Property(property: 'group', type: 'string', enum: ['taste', 'family', 'flavor', 'mouthfeel', 'body', 'finish', 'profile']),
                 ])),
             ]),
         ]),
@@ -95,11 +102,21 @@ class IngredientController extends Controller
             ->pluck('distillery')
             ->map(fn ($name) => ['name' => $name]);
 
+        $tasteDescriptors = DB::table('ingredient_taste_descriptor')
+            ->join('ingredients', 'ingredients.id', '=', 'ingredient_taste_descriptor.ingredient_id')
+            ->join('taste_descriptors', 'taste_descriptors.id', '=', 'ingredient_taste_descriptor.taste_descriptor_id')
+            ->where('ingredients.bar_id', bar()->id)
+            ->groupBy('taste_descriptors.name', 'taste_descriptors.group')
+            ->orderByRaw('LOWER(taste_descriptors.name) ASC')
+            ->get(['taste_descriptors.name', 'taste_descriptors.group'])
+            ->map(fn (object $descriptor) => ['name' => $descriptor->name, 'group' => $descriptor->group]);
+
         return IngredientResource::collection($ingredients->withQueryString())->additional([
             'meta' => [
                 'filters' => [
                     'origins' => $origins,
                     'distilleries' => $distilleries,
+                    'taste_descriptors' => $tasteDescriptors,
                 ],
             ],
         ]);
@@ -127,7 +144,8 @@ class IngredientController extends Controller
             'descendants',
             'ancestors',
             'ratings',
-            'ingredientReviews.tasteDescriptors'
+            'ingredientReviews',
+            'tasteDescriptors'
         )
             ->withCount('cocktails')
             ->where('id', $idOrSlug)
@@ -155,14 +173,11 @@ class IngredientController extends Controller
     #[BAO\NotAuthorizedResponse]
     public function store(IngredientService $ingredientService, IngredientRequest $request): Response
     {
-        Validator::make($request->all(), [
-            'complex_ingredient_parts.*.ingredient_id' => [new ResourceBelongsToBar(bar()->id, 'ingredients')],
-            'prices.*.price_category_id' => [new ResourceBelongsToBar(bar()->id, 'price_categories')],
-        ])->validate();
-
         if ($request->user()->cannot('create', Ingredient::class)) {
             abort(403);
         }
+
+        $this->validateBarScopedResources($request, bar()->id);
 
         $dto = IngredientDTO::fromIlluminateRequest($request, bar()->id);
 
@@ -206,6 +221,7 @@ class IngredientController extends Controller
                 $dto->acidity,
                 $dto->distillery,
                 $dto->units,
+                $dto->tasteDescriptors,
             )
         );
 
@@ -229,14 +245,11 @@ class IngredientController extends Controller
     {
         $ingredient = Ingredient::findOrFail($id);
 
-        Validator::make($request->all(), [
-            'complex_ingredient_parts.*.ingredient_id' => [new ResourceBelongsToBar($ingredient->bar_id, 'ingredients')],
-            'prices.*.price_category_id' => [new ResourceBelongsToBar($ingredient->bar_id, 'price_categories')],
-        ])->validate();
-
         if ($request->user()->cannot('edit', $ingredient)) {
             abort(403);
         }
+
+        $this->validateBarScopedResources($request, $ingredient->bar_id);
 
         $dto = IngredientDTO::fromIlluminateRequest($request, $ingredient->bar_id);
 
@@ -280,10 +293,27 @@ class IngredientController extends Controller
                 $dto->acidity,
                 $dto->distillery,
                 $dto->units,
+                $dto->tasteDescriptors,
             )
         );
 
         return new Response(status: 204);
+    }
+
+    private function validateBarScopedResources(IngredientRequest $request, int $barId): void
+    {
+        $user = $request->user();
+        if ($user === null) {
+            abort(403);
+        }
+
+        Validator::make($request->all(), [
+            'calculator_id' => ['nullable', new ResourceBelongsToBar($barId, 'calculators')],
+            'parent_ingredient_id' => ['nullable', new ResourceBelongsToBar($barId, 'ingredients')],
+            'complex_ingredient_parts.*.ingredient_id' => [new ResourceBelongsToBar($barId, 'ingredients')],
+            'prices.*.price_category_id' => [new ResourceBelongsToBar($barId, 'price_categories')],
+            'images.*' => [new ImageBelongsToBar($barId, (int) $user->id)],
+        ])->validate();
     }
 
     #[OAT\Delete(path: '/ingredients/{id}', tags: ['Ingredients'], operationId: 'deleteIngredient', description: 'Delete a specific ingredient', summary: 'Delete ingredient', parameters: [
@@ -337,7 +367,11 @@ class IngredientController extends Controller
             )
             ->pluck('cocktail_id');
 
-        $cocktails = Cocktail::whereIn('id', $cocktailIds)->with('ingredients.ingredient')->orderBy('name')->paginate($request->input('per_page', 100));
+        $cocktails = Cocktail::where('bar_id', $ingredient->bar_id)
+            ->whereIn('id', $cocktailIds)
+            ->with('ingredients.ingredient')
+            ->orderBy('name')
+            ->paginate($request->input('per_page', 100));
 
         return CocktailBasicResource::collection($cocktails);
     }
@@ -369,7 +403,10 @@ class IngredientController extends Controller
             ->join('cocktail_ingredient_substitutes', 'cocktail_ingredient_substitutes.cocktail_ingredient_id', '=', 'cocktail_ingredients.id')
             ->pluck('cocktail_ingredient_substitutes.ingredient_id');
 
-        $cocktails = Ingredient::whereIn('id', $ids)->orderBy('name')->paginate($request->input('per_page', 100));
+        $cocktails = Ingredient::where('bar_id', $ingredient->bar_id)
+            ->whereIn('id', $ids)
+            ->orderBy('name')
+            ->paginate($request->input('per_page', 100));
 
         return IngredientBasicResource::collection($cocktails);
     }
