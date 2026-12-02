@@ -91,6 +91,25 @@
 | **Ingredient Inventory Status** | The stocking status of an ingredient: InStock (exact match), Variant (a descendant is in stock), or Makeable (can be made from in-stock ingredients). | Stock status |
 | **Shopping List** | A member's list of ingredients to purchase, each with a quantity. | Grocery list |
 
+## Stock Tracking
+
+| Term | Definition | Aliases to avoid |
+| :--- | :--- | :--- |
+| **Stock** | The quantity, in ml, of an ingredient held in the **Bar Inventory**: **Open Volume** plus the **Sealed Count** times the **Bottle Size**. | Amount, Quantity |
+| **Stock Tracking** | Opt-in **Bar Setting** that turns on **Stock**. When off, the bar behaves as without it. | Inventory mode |
+| **Open Volume** | The liquid left in the bottle currently in use, in ml. | Amount, Remaining |
+| **Sealed Count** | The number of unopened spare bottles of an ingredient. | Spares |
+| **Bottle Size** | The volume of one full bottle, in ml (e.g. 700). | Nominal Volume |
+| **Stock Movement** | One recorded change to **Stock**, with its source: scale, cocktail, add bottle or manual. | Transaction |
+| **Barcode** | The EAN/UPC code printed on a product. | SKU |
+| **Barcode Product** | A product known by its **Barcode**, linked to an **Ingredient**, with name, **Bottle Size**, **ABV** and weights. | Bottle |
+| **Full Weight** | The weight of a sealed bottle of a **Barcode Product**, in g. | Gross Weight |
+| **Empty Weight** | The weight of an empty bottle of a **Barcode Product**, in g. | Tare |
+| **Weigh-in** | A scale reading used to set the **Open Volume**. | Weighing |
+| **Scale Unit** | The device combining a barcode scanner and a scale, which sends **Weigh-ins** to the bar. | Scanner |
+| **Party Mode** | A touch-screen view with big tiles, made for guests. | Kiosk mode |
+| **Low-Stock Threshold** | The **Stock** below which an **Ingredient** is added to the **Shopping List**. | Reorder point |
+
 ## Recommendation
 
 | Term | Definition | Aliases to avoid |
@@ -130,6 +149,10 @@
 - A **User** has at most one **Rating** per **Cocktail** (upsert semantics).
 - **Recommendations** are generated from a member's **User Taste Profile** (tags, ingredients, ABV) and **Shelf Coverage**.
 - An **Ingredient** may have a **parent ingredient** forming hierarchy with **Materialized Path**.
+- A **Bar** with **Stock Tracking** on has **Stock** for ingredients in its **Bar Inventory**.
+- A **Stock Movement** records each change to the **Stock** of one **Ingredient**.
+- A **Barcode Product** belongs to one **Ingredient** and is identified by its **Barcode**.
+- A **Scale Unit** sends **Weigh-ins** that set the **Open Volume**.
 
 ## Flagged ambiguities
 
@@ -137,3 +160,6 @@
 - **Author** vs **User**: An **Author** is a role definition for audit tracking, while a **User** is the identity of an individual interacting with the system.
 - **Bar Inventory** vs **Member Inventory**: **Bar Inventory** tracks the bar's shared stock; **Member Inventory** tracks a specific member's personal stock at home. They are unrelated.
 - **ABV** vs **Strength**: Both refer to alcohol by volume percentage. **Strength** is the term used on the **Ingredient** entity; **ABV** is the computed value on a **Cocktail**. They are the same concept applied to different aggregates.
+- **Stock** vs **Ingredient Inventory Status**: **Stock** is a quantity (ml); **Ingredient Inventory Status** says whether an ingredient is present at all (InStock, Variant, Makeable). **Stock Tracking** adds the quantity and does not replace the status.
+- **Stock** vs **Amount**: **Amount** is a recipe quantity with units; **Stock** and **Open Volume** are always ml and never called "amount".
+- **Barcode** vs **SKU**: a **Barcode** identifies a product and is the same for every bottle of it; a SKU is a seller's own code and is not used here.
