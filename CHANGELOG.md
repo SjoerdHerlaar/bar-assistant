@@ -1,3 +1,35 @@
+# v6.17.0
+## New
+- Added `GET /ingredients/{idOrSlug}/similar` endpoint that returns a ranked list of ingredients similar to the given one, scored from taste descriptors, ingredient family, distillery, origin, strength and substitution links
+- Bars now store the recipe catalog (datapack) version used during import, and the server version endpoint now reports `latest_catalog_version`
+- Basic ingredient payloads now include `color` and `category`
+- Cocktails now store computed volume and calories, included in cocktail API responses and recalculated when the cocktail or its method changes
+
+## Changes
+- Changing your email address now requires confirming the new address again before it can be trusted — when mail confirmation is enabled, a confirmation mail is sent to the new address and the account stays unverified until it's confirmed
+
+## Fixes
+- Added missing authorization checks on cocktail and ingredient reviews — a review can now only be modified when it belongs to the cocktail or ingredient being accessed
+- Scraper and image fetching now validate all resolved DNS addresses instead of only the first one (#662)
+- Bar maintenance now recalculates and saves cocktail ABV, volume and calories
+
+# v6.16.0
+## New
+- Added `GEN_AI_CLASSIFICATION_MODEL` env variable to select a specific classification model from the provider
+- Added `IMAGE_FETCH_ALLOWED_HOSTS` env variable to allow fetching images from additional hosts (hostnames, IPs, or CIDR ranges)
+
+## Fixes
+- Image fetching now refuses private, loopback, link-local and other non-public addresses unless explicitly allowed via `IMAGE_FETCH_ALLOWED_HOSTS`
+
+# v6.15.0
+## New
+- Added `taste_descriptor_match` filter to ingredient queries, supporting `any` (default) and `all` taste descriptor matching
+
+## Fixes
+- Fixed bar slug update failing validation (#655)
+- Menu items now correctly check the bar shelf when determining cocktail availability
+- AI-generated cocktail tags are now matched to existing bar tags case-insensitively (#654)
+
 # v6.14.0
 ## New
 - Taste descriptors are now a global, static list with groups and can be attached directly to ingredients

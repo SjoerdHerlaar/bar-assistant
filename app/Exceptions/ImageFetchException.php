@@ -6,6 +6,6 @@ namespace Kami\Cocktail\Exceptions;
 
 use Exception;
 
-class IngredientMoveException extends Exception
+class ImageFetchException extends Exception
 {
 }
