@@ -1361,6 +1361,97 @@ paths:
                 properties:
                   data: { $ref: '#/components/schemas/APIError' }
                 type: object
+  '/bars/{id}/barcodes/{barcode}':
+    get:
+      tags:
+        - 'Bar inventory'
+      summary: 'Look up a barcode'
+      description: 'Find the ingredient and bottle size that belong to a barcode. Returns 404 when the bar does not know the barcode or does not track stock.'
+      operationId: showBarcodeProduct
+      parameters:
+        -
+          name: id
+          in: path
+          description: 'Database id of a resource'
+          required: true
+          schema:
+            type: integer
+        -
+          name: barcode
+          in: path
+          description: 'EAN-8, EAN-13 or UPC-A code'
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 'Successful response'
+          headers:
+            x-ratelimit-limit:
+              description: 'Max number of attempts.'
+              schema:
+                type: integer
+            x-ratelimit-remaining:
+              description: 'Remaining number of attempts.'
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                required:
+                  - data
+                properties:
+                  data: { $ref: '#/components/schemas/BarcodeProduct' }
+                type: object
+        '403':
+          description: 'You are not authorized for this action.'
+          headers:
+            x-ratelimit-limit:
+              description: 'Max number of attempts.'
+              schema:
+                type: integer
+            x-ratelimit-remaining:
+              description: 'Remaining number of attempts.'
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                properties:
+                  data: { $ref: '#/components/schemas/APIError' }
+                type: object
+        '404':
+          description: 'Resource record not found.'
+          headers:
+            x-ratelimit-limit:
+              description: 'Max number of attempts.'
+              schema:
+                type: integer
+            x-ratelimit-remaining:
+              description: 'Remaining number of attempts.'
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                properties:
+                  data: { $ref: '#/components/schemas/APIError' }
+                type: object
+        '422':
+          description: 'Request validation failed.'
+          headers:
+            x-ratelimit-limit:
+              description: 'Max number of attempts.'
+              schema:
+                type: integer
+            x-ratelimit-remaining:
+              description: 'Remaining number of attempts.'
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationError'
   /calculators:
     get:
       tags:
@@ -10959,6 +11050,25 @@ components:
         total_bar_members:
           type: integer
           example: 1
+      type: object
+    BarcodeProduct:
+      description: 'The ingredient and bottle size that belong to a barcode'
+      required:
+        - barcode
+        - ingredient
+        - bottle_size_ml
+      properties:
+        barcode:
+          description: 'A 12 digit UPC-A code is returned with a leading zero'
+          type: string
+          example: '4006381333931'
+        ingredient:
+          $ref: '#/components/schemas/IngredientBasic'
+        bottle_size_ml:
+          description: 'Volume of one full bottle'
+          type: number
+          format: float
+          example: 700
       type: object
     CalculatorBlock:
       description: 'Represents a calculator block with basic information'

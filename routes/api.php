@@ -37,6 +37,7 @@ use Kami\Cocktail\Http\Controllers\SubscriptionController;
 use Kami\Cocktail\Http\Controllers\PriceCategoryController;
 use Kami\Cocktail\Http\Controllers\StockSettingsController;
 use Kami\Cocktail\Http\Middleware\EnsureRequestHasBarQuery;
+use Kami\Cocktail\Http\Controllers\BarcodeProductController;
 use Kami\Cocktail\Http\Controllers\CocktailMethodController;
 use Kami\Cocktail\Http\Middleware\EnsureUserIsNotAnonymized;
 use Kami\Cocktail\Http\Controllers\MemberInventoryController;
@@ -270,6 +271,7 @@ Route::middleware($apiMiddleware)->group(function () {
         Route::get('/{id}/members', [BarController::class, 'members'])->middleware(['ability:bars.read']);
         Route::post('/{id}/optimize', [BarController::class, 'optimize'])->name('bars.optimize')->middleware(['throttle:bar-optimization', 'ability:bars.read']);
         Route::post('/{id}/sync-datapack', [BarController::class, 'syncDatapack'])->name('bars.sync-datapack')->middleware(['throttle:bar-optimization', 'ability:bars.write']);
+        Route::get('/{id}/barcodes/{barcode}', [BarcodeProductController::class, 'show'])->name('bars.barcodes.show')->middleware(['ability:bars.read']);
         Route::get('/{id}/stock', [StockController::class, 'index'])->name('bars.stock.index')->middleware(['ability:bars.read']);
         Route::put('/{id}/stock-settings', [StockSettingsController::class, 'update'])->name('bars.stock-settings.update')->middleware(['ability:bars.write']);
 
