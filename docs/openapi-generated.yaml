@@ -9659,6 +9659,75 @@ paths:
                 properties:
                   data: { $ref: '#/components/schemas/APIError' }
                 type: object
+  '/bars/{id}/stock':
+    get:
+      tags:
+        - 'Bar inventory'
+      summary: 'List bar stock'
+      description: 'How much is left of each ingredient in the bar inventory, with one item per bottle size. Ingredients without a known stock are left out. Returns 404 when the bar does not track stock.'
+      operationId: listBarStock
+      parameters:
+        -
+          name: id
+          in: path
+          description: 'Database id of a resource'
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: 'Successful response'
+          headers:
+            x-ratelimit-limit:
+              description: 'Max number of attempts.'
+              schema:
+                type: integer
+            x-ratelimit-remaining:
+              description: 'Remaining number of attempts.'
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                required:
+                  - data
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/IngredientStock' } }
+                type: object
+        '403':
+          description: 'You are not authorized for this action.'
+          headers:
+            x-ratelimit-limit:
+              description: 'Max number of attempts.'
+              schema:
+                type: integer
+            x-ratelimit-remaining:
+              description: 'Remaining number of attempts.'
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                properties:
+                  data: { $ref: '#/components/schemas/APIError' }
+                type: object
+        '404':
+          description: 'Resource record not found.'
+          headers:
+            x-ratelimit-limit:
+              description: 'Max number of attempts.'
+              schema:
+                type: integer
+            x-ratelimit-remaining:
+              description: 'Remaining number of attempts.'
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                properties:
+                  data: { $ref: '#/components/schemas/APIError' }
+                type: object
   '/bars/{id}/stock-settings':
     put:
       tags:
@@ -12098,6 +12167,38 @@ components:
             - 'null'
           format: date-time
           example: '2022-01-02T00:00:00+00:00'
+      type: object
+    IngredientStock:
+      description: 'How much of an ingredient is left in one bottle size'
+      required:
+        - ingredient_id
+        - bottle_size_ml
+        - open_volume_ml
+        - sealed_count
+        - total_ml
+      properties:
+        ingredient_id:
+          type: integer
+          example: 1
+        bottle_size_ml:
+          description: 'Volume of one full bottle'
+          type: number
+          format: float
+          example: 700
+        open_volume_ml:
+          description: 'What is left in the open bottle'
+          type: number
+          format: float
+          example: 250
+        sealed_count:
+          description: 'Number of unopened spare bottles'
+          type: integer
+          example: 1
+        total_ml:
+          description: 'Open volume and all sealed bottles together'
+          type: number
+          format: float
+          example: 950
       type: object
     IngredientTree:
       description: 'Represents an ingredient tree with its children'

@@ -1,0 +1,92 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Unit\Domain\Stock;
+
+use InvalidArgumentException;
+use PHPUnit\Framework\TestCase;
+use BarAssistant\Domain\Stock\IngredientStock;
+use PHPUnit\Framework\Attributes\DataProvider;
+use BarAssistant\Domain\Ingredient\IngredientId;
+
+final class IngredientStockTest extends TestCase
+{
+    public function test_total_is_open_volume_plus_sealed_bottles(): void
+    {
+        $this->assertSame(1650.0, self::stock(open: 250, sealed: 2)->getTotalMl());
+    }
+
+    #[DataProvider('usedVolumes')]
+    public function test_use_volume(IngredientStock $stock, float $used, float $expectedOpen, int $expectedSealed): void
+    {
+        $result = $stock->useVolume($used);
+
+        $this->assertSame($expectedOpen, $result->openVolumeMl);
+        $this->assertSame($expectedSealed, $result->sealedCount);
+    }
+
+    /**
+     * @return array<string, array{IngredientStock, float, float, int}>
+     */
+    public static function usedVolumes(): array
+    {
+        return [
+            'enough in the open bottle' => [self::stock(open: 250, sealed: 1), 60, 190.0, 1],
+            'exactly empties the open bottle' => [self::stock(open: 60, sealed: 1), 60, 0.0, 1],
+            'opens the next bottle' => [self::stock(open: 20, sealed: 2), 60, 660.0, 1],
+            'opens several bottles' => [self::stock(open: 0, sealed: 3), 1500, 600.0, 0],
+            'more than there is' => [self::stock(open: 20, sealed: 0), 60, 0.0, 0],
+            'more than all bottles together' => [self::stock(open: 20, sealed: 1), 1000, 0.0, 0],
+            'nothing' => [self::stock(open: 250, sealed: 1), 0, 250.0, 1],
+        ];
+    }
+
+    public function test_float_errors_do_not_open_a_new_bottle(): void
+    {
+        $stock = self::stock(open: 0.3, sealed: 1)->useVolume(0.1)->useVolume(0.1)->useVolume(0.1);
+
+        $this->assertSame(0.0, $stock->openVolumeMl);
+        $this->assertSame(1, $stock->sealedCount);
+    }
+
+    public function test_use_volume_does_not_change_the_original(): void
+    {
+        $stock = self::stock(open: 250, sealed: 1);
+        $stock->useVolume(60);
+
+        $this->assertTrue($stock->equals(self::stock(open: 250, sealed: 1)));
+    }
+
+    public function test_used_volume_cannot_be_negative(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        self::stock(open: 250, sealed: 1)->useVolume(-1);
+    }
+
+    #[DataProvider('invalidValues')]
+    public function test_invalid_values_are_rejected(float $bottleSize, float $open, int $sealed): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        IngredientStock::create(new IngredientId(1), $bottleSize, $open, $sealed);
+    }
+
+    /**
+     * @return array<string, array{float, float, int}>
+     */
+    public static function invalidValues(): array
+    {
+        return [
+            'no bottle size' => [0, 100, 0],
+            'negative open volume' => [700, -1, 0],
+            'negative sealed count' => [700, 100, -1],
+        ];
+    }
+
+    private static function stock(float $open, int $sealed): IngredientStock
+    {
+        return IngredientStock::create(new IngredientId(1), bottleSizeMl: 700, openVolumeMl: $open, sealedCount: $sealed);
+    }
+}

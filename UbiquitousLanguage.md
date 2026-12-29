@@ -95,7 +95,7 @@
 
 | Term | Definition | Aliases to avoid |
 | :--- | :--- | :--- |
-| **Stock** | The quantity, in ml, of an ingredient held in the **Bar Inventory**: **Open Volume** plus the **Sealed Count** times the **Bottle Size**. | Amount, Quantity |
+| **Stock** | The quantity, in ml, of an ingredient held in the **Bar Inventory**: **Open Volume** plus the **Sealed Count** times the **Bottle Size**. Kept separately for each **Bottle Size**. | Amount, Quantity |
 | **Stock Tracking** | Opt-in **Bar Setting** that turns on **Stock**. When off, the bar behaves as without it. | Inventory mode |
 | **Open Volume** | The liquid left in the bottle currently in use, in ml. | Amount, Remaining |
 | **Sealed Count** | The number of unopened spare bottles of an ingredient. | Spares |
