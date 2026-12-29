@@ -273,6 +273,7 @@ Route::middleware($apiMiddleware)->group(function () {
         Route::post('/{id}/sync-datapack', [BarController::class, 'syncDatapack'])->name('bars.sync-datapack')->middleware(['throttle:bar-optimization', 'ability:bars.write']);
         Route::get('/{id}/barcodes/{barcode}', [BarcodeProductController::class, 'show'])->name('bars.barcodes.show')->middleware(['ability:bars.read']);
         Route::get('/{id}/stock', [StockController::class, 'index'])->name('bars.stock.index')->middleware(['ability:bars.read']);
+        Route::post('/{id}/stock/bottles', [StockController::class, 'addBottles'])->name('bars.stock.add-bottles')->middleware(['ability:bars.write']);
         Route::put('/{id}/stock-settings', [StockSettingsController::class, 'update'])->name('bars.stock-settings.update')->middleware(['ability:bars.write']);
 
         Route::prefix('/{id}/inventory')->middleware(['ability:*'])->group(function () {

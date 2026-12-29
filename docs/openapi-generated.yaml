@@ -9819,6 +9819,106 @@ paths:
                 properties:
                   data: { $ref: '#/components/schemas/APIError' }
                 type: object
+  '/bars/{id}/stock/bottles':
+    post:
+      tags:
+        - 'Bar inventory'
+      summary: 'Add bottles'
+      description: 'Add bottles of one size to the bar stock. Also puts the ingredient on the bar inventory and links the barcode to it. Only available to the bar owner and admins.'
+      operationId: addBottles
+      parameters:
+        -
+          name: id
+          in: path
+          description: 'Database id of a resource'
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              required:
+                - ingredient_id
+                - bottle_size_ml
+                - count
+              properties:
+                ingredient_id:
+                  type: integer
+                  example: 1
+                bottle_size_ml:
+                  description: 'Volume of one full bottle'
+                  type: number
+                  format: float
+                  example: 700
+                count:
+                  description: 'Number of bottles, including the open one if `open_volume_ml` is given'
+                  type: integer
+                  minimum: 1
+                  example: 1
+                open_volume_ml:
+                  description: 'What is left in the open bottle. Replaces the current level. Leave out when all bottles are full.'
+                  type: [number, 'null']
+                  format: float
+                  example: 250
+                barcode:
+                  description: 'EAN-8, EAN-13 or UPC-A code'
+                  type: [string, 'null']
+                  example: '4006381333931'
+              type: object
+      responses:
+        '204':
+          description: 'Successful response'
+        '403':
+          description: 'You are not authorized for this action.'
+          headers:
+            x-ratelimit-limit:
+              description: 'Max number of attempts.'
+              schema:
+                type: integer
+            x-ratelimit-remaining:
+              description: 'Remaining number of attempts.'
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                properties:
+                  data: { $ref: '#/components/schemas/APIError' }
+                type: object
+        '404':
+          description: 'Resource record not found.'
+          headers:
+            x-ratelimit-limit:
+              description: 'Max number of attempts.'
+              schema:
+                type: integer
+            x-ratelimit-remaining:
+              description: 'Remaining number of attempts.'
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                properties:
+                  data: { $ref: '#/components/schemas/APIError' }
+                type: object
+        '422':
+          description: 'Request validation failed.'
+          headers:
+            x-ratelimit-limit:
+              description: 'Max number of attempts.'
+              schema:
+                type: integer
+            x-ratelimit-remaining:
+              description: 'Remaining number of attempts.'
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationError'
   '/bars/{id}/stock-settings':
     put:
       tags:

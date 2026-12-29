@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature\Http;
 
 use Tests\TestCase;
+use RuntimeException;
 use Kami\Cocktail\Models\Bar;
 use Kami\Cocktail\Models\User;
 use Kami\Cocktail\Models\Ingredient;
@@ -12,7 +13,9 @@ use Illuminate\Database\QueryException;
 use Kami\Cocktail\Models\BarIngredient;
 use Kami\Cocktail\Models\BarIngredientStock;
 use Kami\Cocktail\Models\Enums\UserRoleEnum;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use BarAssistant\Domain\Stock\BarcodeProductRepository;
 use Illuminate\Database\UniqueConstraintViolationException;
 
 class StockControllerTest extends TestCase
@@ -139,6 +142,154 @@ class StockControllerTest extends TestCase
         $this->expectException(QueryException::class);
 
         $this->addStock($this->bar, Ingredient::factory()->for($this->bar)->create());
+    }
+
+    public function test_add_bottles_puts_the_ingredient_on_the_inventory_and_saves_the_barcode(): void
+    {
+        $gin = Ingredient::factory()->for($this->bar)->create();
+
+        $this->postJson("/api/bars/{$this->bar->id}/stock/bottles", [
+            'ingredient_id' => $gin->id,
+            'bottle_size_ml' => 700,
+            'count' => 3,
+            'open_volume_ml' => 300.5,
+            'barcode' => '4 006381 333931',
+        ])->assertNoContent();
+
+        $this->assertDatabaseHas('bar_ingredients', ['bar_id' => $this->bar->id, 'ingredient_id' => $gin->id]);
+        $this->assertDatabaseHas('bar_ingredient_stock', [
+            'bar_id' => $this->bar->id,
+            'ingredient_id' => $gin->id,
+            'bottle_size_ml' => 700,
+            'open_volume_ml' => 300.5,
+            'sealed_count' => 2,
+        ]);
+        $this->getJson("/api/bars/{$this->bar->id}/barcodes/4006381333931")
+            ->assertOk()
+            ->assertJsonPath('data.ingredient.id', $gin->id);
+    }
+
+    public function test_add_bottles_adds_to_the_same_size_only(): void
+    {
+        $gin = $this->addToInventory($this->bar);
+        $this->addStock($this->bar, $gin);
+        $body = ['ingredient_id' => $gin->id, 'count' => 1];
+
+        $this->postJson("/api/bars/{$this->bar->id}/stock/bottles", [...$body, 'bottle_size_ml' => 700])->assertNoContent();
+        $this->postJson("/api/bars/{$this->bar->id}/stock/bottles", [...$body, 'bottle_size_ml' => 1000])->assertNoContent();
+
+        $this->getJson("/api/bars/{$this->bar->id}/stock")
+            ->assertJsonCount(2, 'data')
+            ->assertJsonPath('data.0.open_volume_ml', 250.5)
+            ->assertJsonPath('data.0.sealed_count', 3)
+            ->assertJsonPath('data.1.open_volume_ml', 1000)
+            ->assertJsonPath('data.1.sealed_count', 0);
+        $this->assertDatabaseCount('bar_ingredients', 1);
+        $this->assertDatabaseCount('barcode_products', 0);
+    }
+
+    public function test_add_bottles_links_a_known_barcode_to_the_new_ingredient(): void
+    {
+        $body = ['bottle_size_ml' => 700, 'count' => 1, 'barcode' => '4006381333931'];
+        $gin = $this->addToInventory($this->bar);
+        $rum = $this->addToInventory($this->bar);
+
+        $this->postJson("/api/bars/{$this->bar->id}/stock/bottles", [...$body, 'ingredient_id' => $gin->id])->assertNoContent();
+        $this->postJson("/api/bars/{$this->bar->id}/stock/bottles", [...$body, 'ingredient_id' => $rum->id])->assertNoContent();
+
+        $this->assertDatabaseCount('barcode_products', 1);
+        $this->assertDatabaseHas('barcode_products', ['ingredient_id' => $rum->id]);
+    }
+
+    public function test_add_bottles_saves_nothing_when_a_part_fails(): void
+    {
+        $gin = Ingredient::factory()->for($this->bar)->create();
+        $this->mock(BarcodeProductRepository::class)->shouldReceive('save')->once()->andThrow(new RuntimeException('Failed'));
+
+        $this->postJson("/api/bars/{$this->bar->id}/stock/bottles", [
+            'ingredient_id' => $gin->id,
+            'bottle_size_ml' => 700,
+            'count' => 1,
+            'barcode' => '4006381333931',
+        ])->assertServerError();
+
+        $this->assertDatabaseCount('bar_ingredients', 0);
+        $this->assertDatabaseCount('bar_ingredient_stock', 0);
+    }
+
+    /**
+     * @param array<string, mixed> $change
+     */
+    #[DataProvider('invalidBottles')]
+    public function test_add_bottles_rejects_invalid_input(array $change, string $field): void
+    {
+        $gin = Ingredient::factory()->for($this->bar)->create();
+        $body = ['ingredient_id' => $gin->id, 'bottle_size_ml' => 700, 'count' => 1];
+
+        $this->postJson("/api/bars/{$this->bar->id}/stock/bottles", [...$body, ...$change])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors($field);
+
+        $this->assertDatabaseCount('bar_ingredient_stock', 0);
+    }
+
+    /**
+     * @return array<string, array{array<string, mixed>, string}>
+     */
+    public static function invalidBottles(): array
+    {
+        return [
+            'no ingredient' => [['ingredient_id' => null], 'ingredient_id'],
+            'unknown ingredient' => [['ingredient_id' => 9999], 'ingredient_id'],
+            'no size' => [['bottle_size_ml' => 0], 'bottle_size_ml'],
+            'no bottles' => [['count' => 0], 'count'],
+            'more left than fits' => [['open_volume_ml' => 701], 'open_volume_ml'],
+            'negative volume left' => [['open_volume_ml' => -1], 'open_volume_ml'],
+            'mistyped barcode' => [['barcode' => '4006381333932'], 'barcode'],
+        ];
+    }
+
+    public function test_add_bottles_rejects_an_ingredient_of_another_bar(): void
+    {
+        $ingredient = Ingredient::factory()->for(Bar::factory())->create();
+
+        $this->postJson("/api/bars/{$this->bar->id}/stock/bottles", ['ingredient_id' => $ingredient->id, 'bottle_size_ml' => 700, 'count' => 1])
+            ->assertUnprocessable();
+    }
+
+    #[DataProvider('rolesWithoutAccess')]
+    public function test_only_admins_can_add_bottles(UserRoleEnum $role): void
+    {
+        $gin = Ingredient::factory()->for($this->bar)->create();
+        $user = User::factory()->create();
+        $user->joinBarAs($this->bar, $role);
+        $this->actingAs($user);
+
+        $this->postJson("/api/bars/{$this->bar->id}/stock/bottles", ['ingredient_id' => $gin->id, 'bottle_size_ml' => 700, 'count' => 1])
+            ->assertForbidden();
+    }
+
+    /**
+     * @return array<string, array{UserRoleEnum}>
+     */
+    public static function rolesWithoutAccess(): array
+    {
+        return [
+            'general' => [UserRoleEnum::General],
+            'guest' => [UserRoleEnum::Guest],
+        ];
+    }
+
+    public function test_add_bottles_is_not_found_when_stock_tracking_is_off(): void
+    {
+        $gin = Ingredient::factory()->for($this->bar)->create();
+        $this->bar->settings = [];
+        $this->bar->save();
+
+        $this->postJson("/api/bars/{$this->bar->id}/stock/bottles", ['ingredient_id' => $gin->id, 'bottle_size_ml' => 700, 'count' => 1])
+            ->assertNotFound();
+
+        $this->assertDatabaseCount('bar_ingredients', 0);
     }
 
     private function addToInventory(Bar $bar): Ingredient

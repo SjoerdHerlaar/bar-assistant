@@ -15,9 +15,7 @@ final class EloquentBarcodeProductRepository implements BarcodeProductRepository
 {
     public function findByBarcode(BarId $barId, Barcode $barcode): ?BarcodeProduct
     {
-        $model = ModelBarcodeProduct::where('bar_id', $barId->value)
-            ->where('barcode', $barcode->toString())
-            ->first();
+        $model = self::findModel($barId, $barcode);
         if ($model === null) {
             return null;
         }
@@ -27,5 +25,22 @@ final class EloquentBarcodeProductRepository implements BarcodeProductRepository
             ingredientId: new IngredientId($model->ingredient_id),
             bottleSizeMl: (float) $model->bottle_size_ml,
         );
+    }
+
+    public function save(BarId $barId, BarcodeProduct $product): void
+    {
+        $model = self::findModel($barId, $product->barcode) ?? new ModelBarcodeProduct();
+        $model->bar_id = $barId->value;
+        $model->ingredient_id = $product->ingredientId->value;
+        $model->barcode = $product->barcode->toString();
+        $model->bottle_size_ml = $product->bottleSizeMl;
+        $model->save();
+    }
+
+    private static function findModel(BarId $barId, Barcode $barcode): ?ModelBarcodeProduct
+    {
+        return ModelBarcodeProduct::where('bar_id', $barId->value)
+            ->where('barcode', $barcode->toString())
+            ->first();
     }
 }

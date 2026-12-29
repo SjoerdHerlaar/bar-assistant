@@ -70,6 +70,32 @@ final readonly class IngredientStock
         );
     }
 
+    /**
+     * Add bottles of this size. They are all full, unless an open volume is given:
+     * then one of them is the open bottle, and that is what is left in it.
+     */
+    public function addBottles(int $count, ?float $openVolumeMl = null): self
+    {
+        if ($count < 1) {
+            throw new InvalidArgumentException('Number of bottles must be at least 1');
+        }
+
+        $sealedCount = $this->sealedCount + $count;
+        if ($openVolumeMl === null && $this->openVolumeMl > 0) {
+            $openVolumeMl = $this->openVolumeMl;
+        } else {
+            $openVolumeMl ??= $this->bottleSizeMl;
+            $sealedCount--;
+        }
+
+        return self::create(
+            ingredientId: $this->ingredientId,
+            bottleSizeMl: $this->bottleSizeMl,
+            openVolumeMl: $openVolumeMl,
+            sealedCount: $sealedCount,
+        );
+    }
+
     public function equals(self $other): bool
     {
         return $this->ingredientId->equals($other->ingredientId)

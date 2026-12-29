@@ -65,6 +65,38 @@ final class IngredientStockTest extends TestCase
         self::stock(open: 250, sealed: 1)->useVolume(-1);
     }
 
+    #[DataProvider('addedBottles')]
+    public function test_add_bottles(IngredientStock $stock, int $count, ?float $openVolume, float $expectedOpen, int $expectedSealed): void
+    {
+        $result = $stock->addBottles($count, $openVolume);
+
+        $this->assertSame($expectedOpen, $result->openVolumeMl);
+        $this->assertSame($expectedSealed, $result->sealedCount);
+    }
+
+    /**
+     * @return array<string, array{IngredientStock, int, float|null, float, int}>
+     */
+    public static function addedBottles(): array
+    {
+        return [
+            'first bottle becomes the open one' => [self::stock(open: 0, sealed: 0), 1, null, 700.0, 0],
+            'first three bottles' => [self::stock(open: 0, sealed: 0), 3, null, 700.0, 2],
+            'stays sealed next to an open bottle' => [self::stock(open: 250, sealed: 1), 2, null, 250.0, 3],
+            'one opened bottle' => [self::stock(open: 0, sealed: 0), 1, 300, 300.0, 0],
+            'one opened and two sealed bottles' => [self::stock(open: 0, sealed: 0), 3, 300, 300.0, 2],
+            'corrects the level of the open bottle' => [self::stock(open: 250, sealed: 1), 1, 180, 180.0, 1],
+            'corrects the level to empty' => [self::stock(open: 250, sealed: 1), 1, 0, 0.0, 1],
+        ];
+    }
+
+    public function test_at_least_one_bottle_is_added(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        self::stock(open: 250, sealed: 1)->addBottles(0);
+    }
+
     #[DataProvider('invalidValues')]
     public function test_invalid_values_are_rejected(float $bottleSize, float $open, int $sealed): void
     {
