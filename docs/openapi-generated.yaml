@@ -9659,6 +9659,86 @@ paths:
                 properties:
                   data: { $ref: '#/components/schemas/APIError' }
                 type: object
+  '/bars/{id}/stock-settings':
+    put:
+      tags:
+        - Bars
+      summary: 'Update stock settings'
+      description: 'Update stock settings of a bar. Only available to the bar owner and admins.'
+      operationId: updateBarStockSettings
+      parameters:
+        -
+          name: id
+          in: path
+          description: 'Database id of a resource'
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              required:
+                - stock_tracking_enabled
+              properties:
+                stock_tracking_enabled:
+                  description: 'Track how much is left of each ingredient in the bar inventory'
+                  type: boolean
+                  example: true
+              type: object
+      responses:
+        '204':
+          description: 'Successful response'
+        '403':
+          description: 'You are not authorized for this action.'
+          headers:
+            x-ratelimit-limit:
+              description: 'Max number of attempts.'
+              schema:
+                type: integer
+            x-ratelimit-remaining:
+              description: 'Remaining number of attempts.'
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                properties:
+                  data: { $ref: '#/components/schemas/APIError' }
+                type: object
+        '404':
+          description: 'Resource record not found.'
+          headers:
+            x-ratelimit-limit:
+              description: 'Max number of attempts.'
+              schema:
+                type: integer
+            x-ratelimit-remaining:
+              description: 'Remaining number of attempts.'
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                properties:
+                  data: { $ref: '#/components/schemas/APIError' }
+                type: object
+        '422':
+          description: 'Request validation failed.'
+          headers:
+            x-ratelimit-limit:
+              description: 'Max number of attempts.'
+              schema:
+                type: integer
+            x-ratelimit-remaining:
+              description: 'Remaining number of attempts.'
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationError'
   /billing/subscription:
     get:
       tags:
@@ -13206,6 +13286,10 @@ components:
             - us
             - uk
           example: uk
+        stock_tracking_enabled:
+          description: 'Whether the bar tracks how much is left of each ingredient. Change it with `PUT /bars/{id}/stock-settings`.'
+          type: boolean
+          example: false
       type: object
     CalculatorBlockRequest:
       required:

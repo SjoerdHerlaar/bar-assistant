@@ -15,9 +15,11 @@ class BarSettings
     public ?string $defaultCurrency = null;
     #[OAT\Property(property: 'standard_drink_region', type: 'string', enum: ['us', 'uk'], example: 'uk', description: 'Convention used to express the alcohol content of cocktails. `uk` for UK alcohol units, `us` for US standard drinks.')]
     public ?string $standardDrinkRegion = null;
+    #[OAT\Property(property: 'stock_tracking_enabled', example: false, description: 'Whether the bar tracks how much is left of each ingredient. Change it with `PUT /bars/{id}/stock-settings`.')]
+    public bool $stockTrackingEnabled = false;
 
     /**
-     * @return array<string, string|null>
+     * @return array<string, string|bool|null>
      */
     public function toArray(): array
     {
@@ -25,6 +27,7 @@ class BarSettings
             'default_units' => $this->defaultUnits,
             'default_currency' => $this->defaultCurrency,
             'standard_drink_region' => $this->standardDrinkRegion,
+            'stock_tracking_enabled' => $this->stockTrackingEnabled,
         ];
     }
 }
