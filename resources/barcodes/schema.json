@@ -1,0 +1,72 @@
+{
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "title": "Barcode product - Draft 01",
+    "description": "A bottle known by its barcode, with the weights needed to tell how much is left in it.",
+    "type": "object",
+    "properties": {
+        "_id": {
+            "description": "The barcode: EAN-8 or EAN-13, digits only. A 12 digit UPC-A code gets a leading zero.",
+            "type": "string",
+            "pattern": "^([0-9]{8}|[0-9]{13})$",
+            "examples": ["5000329002193"]
+        },
+        "_ingredient_id": {
+            "description": "The `_id` of the ingredient in bar-assistant/data",
+            "type": ["string", "null"],
+            "format": "slug",
+            "minLength": 1,
+            "examples": ["gin"]
+        },
+        "name": {
+            "description": "Name on the label, without the brand",
+            "type": "string",
+            "minLength": 1,
+            "examples": ["London Dry Gin"]
+        },
+        "brand": {
+            "type": ["string", "null"],
+            "examples": ["Beefeater"]
+        },
+        "bottle_size_ml": {
+            "description": "Volume of a full bottle",
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "examples": [700]
+        },
+        "abv": {
+            "description": "Alcohol by volume in %",
+            "type": ["number", "null"],
+            "minimum": 0,
+            "maximum": 100,
+            "examples": [40]
+        },
+        "full_weight_g": {
+            "description": "Average weight of a sealed bottle, including the cap",
+            "type": "number",
+            "exclusiveMinimum": 0
+        },
+        "full_weight_samples": {
+            "description": "Number of sealed bottles in the average",
+            "type": "integer",
+            "minimum": 1
+        },
+        "empty_weight_g": {
+            "description": "Average weight of an empty bottle, including the cap. Only when it was really weighed, never calculated from the full weight.",
+            "type": "number",
+            "exclusiveMinimum": 0
+        },
+        "empty_weight_samples": {
+            "description": "Number of empty bottles in the average",
+            "type": "integer",
+            "minimum": 1
+        }
+    },
+    "required": ["_id", "name", "bottle_size_ml"],
+    "dependencies": {
+        "full_weight_g": ["full_weight_samples"],
+        "full_weight_samples": ["full_weight_g"],
+        "empty_weight_g": ["empty_weight_samples"],
+        "empty_weight_samples": ["empty_weight_g"]
+    },
+    "additionalProperties": false
+}
