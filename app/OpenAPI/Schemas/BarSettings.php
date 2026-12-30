@@ -19,9 +19,11 @@ class BarSettings
     public bool $stockTrackingEnabled = false;
     #[OAT\Property(property: 'keep_full_stock_history', example: false, description: 'Whether the bar keeps all stock changes instead of the last 50. Change it with `PUT /bars/{id}/stock-settings`.')]
     public bool $keepFullStockHistory = false;
+    #[OAT\Property(property: 'low_stock_threshold_ml', example: 100, description: 'Alcoholic ingredients with less stock than this go on the shopping list of the bar owner. Null when this is off. Change it with `PUT /bars/{id}/stock-settings`.')]
+    public ?float $lowStockThresholdMl = null;
 
     /**
-     * @return array<string, string|bool|null>
+     * @return array<string, string|bool|float|null>
      */
     public function toArray(): array
     {
@@ -31,6 +33,7 @@ class BarSettings
             'standard_drink_region' => $this->standardDrinkRegion,
             'stock_tracking_enabled' => $this->stockTrackingEnabled,
             'keep_full_stock_history' => $this->keepFullStockHistory,
+            'low_stock_threshold_ml' => $this->lowStockThresholdMl,
         ];
     }
 }

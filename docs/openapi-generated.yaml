@@ -10342,6 +10342,12 @@ paths:
                   description: 'Keep all stock changes instead of the last 50. Leave out to keep the current value.'
                   type: boolean
                   example: false
+                low_stock_threshold_ml:
+                  description: 'Put an alcoholic ingredient on the shopping list of the bar owner when its stock drops below this. 0 or null turns it off, leave out to keep the current value.'
+                  type: [number, 'null']
+                  format: float
+                  minimum: 0
+                  example: 100
               type: object
       responses:
         '204':
@@ -13597,6 +13603,7 @@ components:
       description: 'A change to the bar stock that can be undone as long as it is the last one'
       required:
         - id
+        - added_to_shopping_list
       properties:
         id:
           description: 'Empty when the stock stayed the same'
@@ -13604,6 +13611,13 @@ components:
             - string
             - 'null'
           example: 01KDQ5V3B6Q8J4T2M9XW7ZC1RA
+        added_to_shopping_list:
+          description: 'Names of ingredients that ran low and were put on the shopping list of the bar owner'
+          type: array
+          items:
+            type: string
+          example:
+            - Gin
       type: object
     Subscription:
       description: 'Subscription resource'
@@ -14051,6 +14065,13 @@ components:
           description: 'Whether the bar keeps all stock changes instead of the last 50. Change it with `PUT /bars/{id}/stock-settings`.'
           type: boolean
           example: false
+        low_stock_threshold_ml:
+          description: 'Alcoholic ingredients with less stock than this go on the shopping list of the bar owner. Null when this is off. Change it with `PUT /bars/{id}/stock-settings`.'
+          type:
+            - number
+            - 'null'
+          format: float
+          example: 100
       type: object
     CalculatorBlockRequest:
       required:

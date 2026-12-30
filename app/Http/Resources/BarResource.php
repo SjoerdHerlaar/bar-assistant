@@ -80,6 +80,7 @@ class BarResource extends JsonResource
         $settings['standard_drink_region'] ??= 'uk';
         $settings['stock_tracking_enabled'] ??= false;
         $settings['keep_full_stock_history'] ??= false;
+        $settings['low_stock_threshold_ml'] ??= null;
 
         return [
             'id' => $this->id,

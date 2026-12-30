@@ -108,7 +108,7 @@
 | **Weigh-in** | A scale reading used to set the **Open Volume**. | Weighing |
 | **Scale Unit** | The device combining a barcode scanner and a scale, which sends **Weigh-ins** to the bar. | Scanner |
 | **Party Mode** | A touch-screen view with big tiles, made for guests. | Kiosk mode |
-| **Low-Stock Threshold** | The **Stock** below which an **Ingredient** is added to the **Shopping List**. | Reorder point |
+| **Low-Stock Threshold** | The **Stock** below which an alcoholic **Ingredient** is added to the bar owner's **Shopping List**. | Reorder point |
 
 ## Recommendation
 

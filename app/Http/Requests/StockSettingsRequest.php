@@ -28,6 +28,7 @@ class StockSettingsRequest extends FormRequest
         return [
             'stock_tracking_enabled' => 'required|boolean',
             'keep_full_stock_history' => 'boolean',
+            'low_stock_threshold_ml' => 'nullable|numeric|min:0',
         ];
     }
 }

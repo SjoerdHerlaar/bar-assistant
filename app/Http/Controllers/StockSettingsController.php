@@ -23,6 +23,7 @@ class StockSettingsController extends Controller
             new OAT\JsonContent(type: 'object', required: ['stock_tracking_enabled'], properties: [
                 new OAT\Property(property: 'stock_tracking_enabled', type: 'boolean', example: true, description: 'Track how much is left of each ingredient in the bar inventory'),
                 new OAT\Property(property: 'keep_full_stock_history', type: 'boolean', example: false, description: 'Keep all stock changes instead of the last 50. Leave out to keep the current value.'),
+                new OAT\Property(property: 'low_stock_threshold_ml', type: 'number', format: 'float', nullable: true, minimum: 0, example: 100, description: 'Put an alcoholic ingredient on the shopping list of the bar owner when its stock drops below this. 0 or null turns it off, leave out to keep the current value.'),
             ]),
         ]
     ))]
@@ -42,6 +43,7 @@ class StockSettingsController extends Controller
             barId: $bar->id,
             isTrackingEnabled: $request->boolean('stock_tracking_enabled'),
             keepsFullHistory: $request->has('keep_full_stock_history') ? $request->boolean('keep_full_stock_history') : null,
+            lowStockThresholdMl: $request->has('low_stock_threshold_ml') ? $request->float('low_stock_threshold_ml') : null,
         ));
 
         Cache::forget('ba:bar:' . $bar->id);

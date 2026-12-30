@@ -103,6 +103,7 @@ class StockSettingsControllerTest extends TestCase
             'standard_drink_region' => 'us',
             'stock_tracking_enabled' => true,
             'keep_full_stock_history' => false,
+            'low_stock_threshold_ml' => null,
         ], $this->bar->settings);
     }
 
@@ -116,6 +117,21 @@ class StockSettingsControllerTest extends TestCase
 
         $this->putJson('/api/bars/1/stock-settings', ['stock_tracking_enabled' => true, 'keep_full_stock_history' => false])->assertNoContent();
         $this->getJson('/api/bars/1')->assertJsonPath('data.settings.keep_full_stock_history', false);
+    }
+
+    public function test_low_stock_threshold_is_off_by_default_and_kept_when_left_out(): void
+    {
+        $this->getJson('/api/bars/1')->assertJsonPath('data.settings.low_stock_threshold_ml', null);
+
+        $this->putJson('/api/bars/1/stock-settings', ['stock_tracking_enabled' => true, 'low_stock_threshold_ml' => 100])->assertNoContent();
+        $this->putJson('/api/bars/1/stock-settings', ['stock_tracking_enabled' => true])->assertNoContent();
+        $this->getJson('/api/bars/1')->assertJsonPath('data.settings.low_stock_threshold_ml', 100);
+
+        foreach ([null, 0] as $off) {
+            $this->putJson('/api/bars/1/stock-settings', ['stock_tracking_enabled' => true, 'low_stock_threshold_ml' => 50.5])->assertNoContent();
+            $this->putJson('/api/bars/1/stock-settings', ['stock_tracking_enabled' => true, 'low_stock_threshold_ml' => $off])->assertNoContent();
+            $this->getJson('/api/bars/1')->assertJsonPath('data.settings.low_stock_threshold_ml', null);
+        }
     }
 
     public function test_updating_the_bar_keeps_stock_tracking_on(): void
@@ -133,6 +149,7 @@ class StockSettingsControllerTest extends TestCase
     {
         $this->putJson('/api/bars/1/stock-settings', [])->assertUnprocessable();
         $this->putJson('/api/bars/1/stock-settings', ['stock_tracking_enabled' => 'maybe'])->assertUnprocessable();
+        $this->putJson('/api/bars/1/stock-settings', ['stock_tracking_enabled' => true, 'low_stock_threshold_ml' => -1])->assertUnprocessable();
     }
 
     public function test_unknown_bar_is_not_found(): void
