@@ -16,6 +16,7 @@ use BarAssistant\Domain\PartyMode\PartyModeSettingsRepository;
 final class EloquentPartyModeSettingsRepository implements PartyModeSettingsRepository
 {
     private const string GUESTS_SEE_ONLY_AVAILABLE_KEY = 'guests_see_only_available_cocktails';
+    public const string MEMBERS_CAN_ADD_BOTTLES_KEY = 'members_can_add_bottles';
 
     public function findByBarId(BarId $barId): PartyModeSettings
     {
@@ -23,6 +24,7 @@ final class EloquentPartyModeSettingsRepository implements PartyModeSettingsRepo
 
         return PartyModeSettings::create(
             guestsSeeOnlyAvailableCocktails: (bool) ($settings[self::GUESTS_SEE_ONLY_AVAILABLE_KEY] ?? false),
+            membersCanAddBottles: (bool) ($settings[self::MEMBERS_CAN_ADD_BOTTLES_KEY] ?? false),
         );
     }
 
@@ -36,6 +38,7 @@ final class EloquentPartyModeSettingsRepository implements PartyModeSettingsRepo
         $model->settings = [
             ...($model->settings ?? []),
             self::GUESTS_SEE_ONLY_AVAILABLE_KEY => $settings->guestsSeeOnlyAvailableCocktails,
+            self::MEMBERS_CAN_ADD_BOTTLES_KEY => $settings->membersCanAddBottles,
         ];
         $model->save();
     }

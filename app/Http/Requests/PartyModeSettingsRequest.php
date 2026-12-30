@@ -27,6 +27,7 @@ class PartyModeSettingsRequest extends FormRequest
     {
         return [
             'guests_see_only_available_cocktails' => 'required|boolean',
+            'members_can_add_bottles' => 'required|boolean',
         ];
     }
 }

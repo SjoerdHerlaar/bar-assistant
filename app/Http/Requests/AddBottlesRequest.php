@@ -31,6 +31,7 @@ class AddBottlesRequest extends FormRequest
             'bottle_size_ml' => 'required|numeric|decimal:0,2|gt:0|max:100000',
             'count' => 'required|integer|min:1|max:1000',
             'open_volume_ml' => 'nullable|numeric|min:0|lte:bottle_size_ml',
+            'keep_open_bottle' => 'boolean',
             'barcode' => ['nullable', new ValidBarcode()],
         ];
     }

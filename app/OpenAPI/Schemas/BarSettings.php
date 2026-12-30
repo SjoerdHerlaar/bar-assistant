@@ -25,6 +25,8 @@ class BarSettings
     public bool $partyModePinSet = false;
     #[OAT\Property(property: 'guests_see_only_available_cocktails', example: false, description: 'Whether the public list leaves out cocktails that can not be made with the current stock. Change it with `PUT /bars/{id}/party-mode/settings`.')]
     public bool $guestsSeeOnlyAvailableCocktails = false;
+    #[OAT\Property(property: 'members_can_add_bottles', example: false, description: 'Whether general members can add bottles. Change it with `PUT /bars/{id}/party-mode/settings`.')]
+    public bool $membersCanAddBottles = false;
 
     /**
      * @return array<string, string|bool|float|null>
@@ -40,6 +42,7 @@ class BarSettings
             'low_stock_threshold_ml' => $this->lowStockThresholdMl,
             'party_mode_pin_set' => $this->partyModePinSet,
             'guests_see_only_available_cocktails' => $this->guestsSeeOnlyAvailableCocktails,
+            'members_can_add_bottles' => $this->membersCanAddBottles,
         ];
     }
 }

@@ -17,11 +17,11 @@ final readonly class PartyModeSettingsService
     ) {
     }
 
-    public function updateSettings(int $barId, bool $guestsSeeOnlyAvailableCocktails): void
+    public function updateSettings(int $barId, bool $guestsSeeOnlyAvailableCocktails, bool $membersCanAddBottles): void
     {
         $this->partyModeSettingsRepository->save(
             new BarId($barId),
-            PartyModeSettings::create(guestsSeeOnlyAvailableCocktails: $guestsSeeOnlyAvailableCocktails),
+            PartyModeSettings::create(guestsSeeOnlyAvailableCocktails: $guestsSeeOnlyAvailableCocktails, membersCanAddBottles: $membersCanAddBottles),
         );
     }
 

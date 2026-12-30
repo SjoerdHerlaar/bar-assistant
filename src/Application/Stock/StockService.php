@@ -85,8 +85,7 @@ final readonly class StockService
 
             $previousBarStock = $this->ingredientStockRepository->findByBarId($barId);
             $previousStock = $this->ingredientStockRepository->find($barId, $ingredientId, $request->bottleSizeMl);
-            $stock = ($previousStock ?? IngredientStock::create($ingredientId, bottleSizeMl: $request->bottleSizeMl, openVolumeMl: 0))
-                ->addBottles($request->count, $request->openVolumeMl);
+            $stock = self::withAddedBottles($previousStock ?? IngredientStock::create($ingredientId, bottleSizeMl: $request->bottleSizeMl, openVolumeMl: 0), $request);
             $this->ingredientStockRepository->save($barId, $stock);
 
             if ($request->barcode !== null) {
@@ -183,6 +182,19 @@ final readonly class StockService
 
             return true;
         });
+    }
+
+    private static function withAddedBottles(IngredientStock $stock, AddBottlesRequest $request): IngredientStock
+    {
+        if ($request->openVolumeMl === null || !$request->keepsOpenBottle) {
+            return $stock->addBottles($request->count, $request->openVolumeMl);
+        }
+
+        if ($request->count > 1) {
+            $stock = $stock->addBottles($request->count - 1);
+        }
+
+        return $stock->addOpenBottle($request->openVolumeMl);
     }
 
     /**

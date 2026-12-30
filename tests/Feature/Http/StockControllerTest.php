@@ -276,6 +276,43 @@ class StockControllerTest extends TestCase
             ->assertForbidden();
     }
 
+    public function test_general_members_can_add_and_undo_bottles_when_the_bar_allows_it(): void
+    {
+        $gin = $this->addToInventory($this->bar);
+        $this->bar->settings = ['stock_tracking_enabled' => true, 'members_can_add_bottles' => true];
+        $this->bar->save();
+        [$general, $guest] = User::factory()->count(2)->create()->all();
+        $general->joinBarAs($this->bar, UserRoleEnum::General);
+        $guest->joinBarAs($this->bar, UserRoleEnum::Guest);
+        $bottle = ['ingredient_id' => $gin->id, 'bottle_size_ml' => 700, 'count' => 1];
+
+        $this->actingAs($general);
+        $changeId = $this->postJson("/api/bars/{$this->bar->id}/stock/bottles", $bottle)->assertOk()->json('data.id');
+        $this->actingAs($guest);
+        $this->undo($changeId)->assertForbidden();
+        $this->postJson("/api/bars/{$this->bar->id}/stock/bottles", $bottle)->assertForbidden();
+        $this->actingAs($general);
+        $this->undo($changeId)->assertNoContent();
+
+        $this->assertDatabaseCount('bar_ingredient_stock', 0);
+    }
+
+    public function test_an_open_bottle_can_be_added_to_the_open_one(): void
+    {
+        $gin = $this->addToInventory($this->bar);
+        $this->addStock($this->bar, $gin);
+        $bottle = ['ingredient_id' => $gin->id, 'bottle_size_ml' => 700, 'open_volume_ml' => 350];
+
+        $this->postJson("/api/bars/{$this->bar->id}/stock/bottles", [...$bottle, 'count' => 1, 'keep_open_bottle' => true])->assertOk();
+        $this->assertStock($gin, 600.5, 2);
+
+        $this->postJson("/api/bars/{$this->bar->id}/stock/bottles", [...$bottle, 'count' => 2, 'keep_open_bottle' => true])->assertOk();
+        $this->assertStock($gin, 250.5, 4);
+
+        $this->postJson("/api/bars/{$this->bar->id}/stock/bottles", [...$bottle, 'count' => 1])->assertOk();
+        $this->assertStock($gin, 350, 4);
+    }
+
     /**
      * @return array<string, array{UserRoleEnum}>
      */

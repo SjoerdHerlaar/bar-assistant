@@ -7755,9 +7755,14 @@ paths:
             schema:
               required:
                 - guests_see_only_available_cocktails
+                - members_can_add_bottles
               properties:
                 guests_see_only_available_cocktails:
                   description: 'Leave cocktails that can not be made with the current stock out of the public list'
+                  type: boolean
+                  example: true
+                members_can_add_bottles:
+                  description: 'Let general members add bottles and undo that, so the touchscreen does not need an admin account'
                   type: boolean
                   example: true
               type: object
@@ -10287,7 +10292,7 @@ paths:
       tags:
         - 'Bar inventory'
       summary: 'Add bottles'
-      description: 'Add bottles of one size to the bar stock. Also puts the ingredient on the bar inventory and links the barcode to it. Only available to the bar owner and admins.'
+      description: 'Add bottles of one size to the bar stock. Also puts the ingredient on the bar inventory and links the barcode to it. Only available to the bar owner and admins, and to general members when the bar allows it in the party mode settings.'
       operationId: addBottles
       parameters:
         -
@@ -10325,6 +10330,11 @@ paths:
                   type: [number, 'null']
                   format: float
                   example: 250
+                keep_open_bottle:
+                  description: 'Add `open_volume_ml` to the open bottle that is already there, instead of replacing its level'
+                  type: boolean
+                  default: false
+                  example: true
                 barcode:
                   description: 'EAN-8, EAN-13 or UPC-A code'
                   type: [string, 'null']
@@ -10511,7 +10521,7 @@ paths:
       tags:
         - 'Bar inventory'
       summary: 'Undo stock change'
-      description: 'Put the stock back to what it was before the last change. Only the last change can be undone. Members can undo a cocktail, other changes are only for the bar owner and admins. Not available to guests.'
+      description: 'Put the stock back to what it was before the last change. Only the last change can be undone. Members can undo a cocktail. Added bottles can be undone by everyone who can add them, other changes only by the bar owner and admins. Not available to guests.'
       operationId: undoStockChange
       parameters:
         -
@@ -14334,6 +14344,10 @@ components:
           example: false
         guests_see_only_available_cocktails:
           description: 'Whether the public list leaves out cocktails that can not be made with the current stock. Change it with `PUT /bars/{id}/party-mode/settings`.'
+          type: boolean
+          example: false
+        members_can_add_bottles:
+          description: 'Whether general members can add bottles. Change it with `PUT /bars/{id}/party-mode/settings`.'
           type: boolean
           example: false
       type: object
