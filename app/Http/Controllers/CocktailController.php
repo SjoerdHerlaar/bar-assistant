@@ -64,6 +64,7 @@ class CocktailController extends Controller
             new OAT\Property(property: 'favorited_by_user', type: 'string', description: 'Show only cocktails favorited by any of the given users. Comma separated list of user IDs'),
             new OAT\Property(property: 'on_shelf', type: 'boolean', description: 'Show only cocktails on the user\'s shelf'),
             new OAT\Property(property: 'bar_shelf', type: 'boolean', description: 'Show only cocktails on the bar shelf'),
+            new OAT\Property(property: 'enough_stock', type: 'boolean', description: 'Show only cocktails on the bar shelf with enough stock of every ingredient. Ingredients without stock tracking only have to be on the shelf.'),
             new OAT\Property(property: 'user_shelves', type: 'string', description: 'Show only cocktails on the user\'s shelves. Comma separated list of user IDs'),
             new OAT\Property(property: 'shelf_ingredients', type: 'string', description: 'Show only cocktails that can be made with the given ingredients. Used as on-the-fly custom shelf filter'),
             new OAT\Property(property: 'is_public', type: 'boolean', description: 'Show only cocktails with public links'),
