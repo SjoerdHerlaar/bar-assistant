@@ -17,6 +17,8 @@ class BarSettings
     public ?string $standardDrinkRegion = null;
     #[OAT\Property(property: 'stock_tracking_enabled', example: false, description: 'Whether the bar tracks how much is left of each ingredient. Change it with `PUT /bars/{id}/stock-settings`.')]
     public bool $stockTrackingEnabled = false;
+    #[OAT\Property(property: 'keep_full_stock_history', example: false, description: 'Whether the bar keeps all stock changes instead of the last 50. Change it with `PUT /bars/{id}/stock-settings`.')]
+    public bool $keepFullStockHistory = false;
 
     /**
      * @return array<string, string|bool|null>
@@ -28,6 +30,7 @@ class BarSettings
             'default_currency' => $this->defaultCurrency,
             'standard_drink_region' => $this->standardDrinkRegion,
             'stock_tracking_enabled' => $this->stockTrackingEnabled,
+            'keep_full_stock_history' => $this->keepFullStockHistory,
         ];
     }
 }

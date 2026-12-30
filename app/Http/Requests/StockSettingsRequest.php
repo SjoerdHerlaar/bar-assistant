@@ -27,6 +27,7 @@ class StockSettingsRequest extends FormRequest
     {
         return [
             'stock_tracking_enabled' => 'required|boolean',
+            'keep_full_stock_history' => 'boolean',
         ];
     }
 }

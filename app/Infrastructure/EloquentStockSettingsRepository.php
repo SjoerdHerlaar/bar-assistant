@@ -17,6 +17,7 @@ use BarAssistant\Domain\Stock\StockSettingsRepository;
 final class EloquentStockSettingsRepository implements StockSettingsRepository
 {
     private const string TRACKING_ENABLED_KEY = 'stock_tracking_enabled';
+    private const string KEEP_FULL_HISTORY_KEY = 'keep_full_stock_history';
 
     public function findByBarId(BarId $barId): ?StockSettings
     {
@@ -29,6 +30,7 @@ final class EloquentStockSettingsRepository implements StockSettingsRepository
 
         return StockSettings::create(
             isTrackingEnabled: (bool) ($settings[self::TRACKING_ENABLED_KEY] ?? false),
+            keepsFullHistory: (bool) ($settings[self::KEEP_FULL_HISTORY_KEY] ?? false),
         );
     }
 
@@ -42,6 +44,7 @@ final class EloquentStockSettingsRepository implements StockSettingsRepository
         $model->settings = [
             ...($model->settings ?? []),
             self::TRACKING_ENABLED_KEY => $settings->isTrackingEnabled,
+            self::KEEP_FULL_HISTORY_KEY => $settings->keepsFullHistory,
         ];
         $model->save();
     }

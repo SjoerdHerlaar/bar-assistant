@@ -22,6 +22,7 @@ class StockSettingsController extends Controller
         content: [
             new OAT\JsonContent(type: 'object', required: ['stock_tracking_enabled'], properties: [
                 new OAT\Property(property: 'stock_tracking_enabled', type: 'boolean', example: true, description: 'Track how much is left of each ingredient in the bar inventory'),
+                new OAT\Property(property: 'keep_full_stock_history', type: 'boolean', example: false, description: 'Keep all stock changes instead of the last 50. Leave out to keep the current value.'),
             ]),
         ]
     ))]
@@ -40,6 +41,7 @@ class StockSettingsController extends Controller
         $stockSettingsService->updateSettings(new UpdateStockSettingsRequest(
             barId: $bar->id,
             isTrackingEnabled: $request->boolean('stock_tracking_enabled'),
+            keepsFullHistory: $request->has('keep_full_stock_history') ? $request->boolean('keep_full_stock_history') : null,
         ));
 
         Cache::forget('ba:bar:' . $bar->id);

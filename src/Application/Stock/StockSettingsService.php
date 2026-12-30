@@ -25,7 +25,10 @@ final readonly class StockSettingsService
             throw new EntityNotFoundException('Bar not found');
         }
 
-        $newSettings = StockSettings::create(isTrackingEnabled: $request->isTrackingEnabled);
+        $newSettings = StockSettings::create(
+            isTrackingEnabled: $request->isTrackingEnabled,
+            keepsFullHistory: $request->keepsFullHistory ?? $currentSettings->keepsFullHistory,
+        );
         if ($newSettings->equals($currentSettings)) {
             return;
         }

@@ -16,6 +16,7 @@ use Illuminate\Http\Resources\Json\JsonResource;
 use BarAssistant\Application\Stock\DTO\UsedBottle;
 use Kami\Cocktail\Http\Requests\AddBottlesRequest;
 use Kami\Cocktail\Http\Requests\MakeCocktailRequest;
+use Kami\Cocktail\Http\Resources\StockChangeResource;
 use Kami\Cocktail\Http\Resources\IngredientStockResource;
 use BarAssistant\Application\Exception\EntityNotFoundException;
 use BarAssistant\Application\Stock\DTO\AddBottlesRequest as AddBottlesDTO;
@@ -59,11 +60,13 @@ class StockController extends Controller
             ]),
         ]
     ))]
-    #[OAT\Response(response: 204, description: 'Successful response')]
+    #[BAO\SuccessfulResponse(content: [
+        new BAO\WrapObjectWithData(StockChangeResource::class),
+    ])]
     #[BAO\NotAuthorizedResponse]
     #[BAO\NotFoundResponse]
     #[BAO\ValidationFailedResponse]
-    public function addBottles(AddBottlesRequest $request, StockService $stockService, int $id): Response
+    public function addBottles(AddBottlesRequest $request, StockService $stockService, int $id): JsonResource
     {
         $bar = Bar::findOrFail($id);
         if ($request->user()->cannot('manageShelf', $bar)) {
@@ -75,7 +78,7 @@ class StockController extends Controller
         ])->validate();
 
         try {
-            $stockService->addBottles(new AddBottlesDTO(
+            $change = $stockService->addBottles(new AddBottlesDTO(
                 barId: $bar->id,
                 ingredientId: $request->integer('ingredient_id'),
                 bottleSizeMl: $request->float('bottle_size_ml'),
@@ -87,7 +90,7 @@ class StockController extends Controller
             abort(404);
         }
 
-        return new Response(status: 204);
+        return new StockChangeResource($change);
     }
 
     #[OAT\Post(path: '/bars/{id}/stock/cocktails', tags: ['Bar inventory'], operationId: 'makeCocktail', summary: 'Make a cocktail', description: 'Take the ingredients of a cocktail from the bar stock. Amounts come from the recipe, and a sealed bottle is opened when the open one runs out. Ingredients that are left out are not changed, and neither are amounts without a volume, like leaves. Not available to guests.', parameters: [
@@ -106,11 +109,13 @@ class StockController extends Controller
             ]),
         ]
     ))]
-    #[OAT\Response(response: 204, description: 'Successful response')]
+    #[BAO\SuccessfulResponse(content: [
+        new BAO\WrapObjectWithData(StockChangeResource::class),
+    ])]
     #[BAO\NotAuthorizedResponse]
     #[BAO\NotFoundResponse]
     #[BAO\ValidationFailedResponse]
-    public function makeCocktail(MakeCocktailRequest $request, StockService $stockService, int $id): Response
+    public function makeCocktail(MakeCocktailRequest $request, StockService $stockService, int $id): JsonResource
     {
         $bar = Bar::findOrFail($id);
         if ($request->user()->cannot('show', $bar) || $request->user()->isBarGuest($bar->id)) {
@@ -118,7 +123,7 @@ class StockController extends Controller
         }
 
         try {
-            $stockService->makeCocktail(new MakeCocktailDTO(
+            $change = $stockService->makeCocktail(new MakeCocktailDTO(
                 barId: $bar->id,
                 cocktailId: $request->integer('cocktail_id'),
                 usedBottles: array_map(static fn (array $used): UsedBottle => new UsedBottle(
@@ -130,6 +135,37 @@ class StockController extends Controller
             ));
         } catch (EntityNotFoundException $e) {
             abort(404, $e->getMessage());
+        }
+
+        return new StockChangeResource($change);
+    }
+
+    #[OAT\Post(path: '/bars/{id}/stock/changes/{changeId}/undo', tags: ['Bar inventory'], operationId: 'undoStockChange', summary: 'Undo stock change', description: 'Put the stock back to what it was before the last change. Only the last change can be undone. Members can undo a cocktail, other changes are only for the bar owner and admins. Not available to guests.', parameters: [
+        new BAO\Parameters\DatabaseIdParameter(),
+        new OAT\Parameter(name: 'changeId', in: 'path', required: true, description: 'Id of the last stock change', schema: new OAT\Schema(type: 'string')),
+    ])]
+    #[OAT\Response(response: 204, description: 'Successful response')]
+    #[BAO\NotAuthorizedResponse]
+    #[BAO\NotFoundResponse]
+    #[OAT\Response(response: 409, description: 'This is not the last change')]
+    public function undo(Request $request, StockService $stockService, int $id, string $changeId): Response
+    {
+        $bar = Bar::findOrFail($id);
+        if ($request->user()->cannot('show', $bar) || $request->user()->isBarGuest($bar->id)) {
+            abort(403);
+        }
+
+        try {
+            $lastChange = $stockService->findLastChange($bar->id);
+            if ($lastChange?->id === $changeId && $lastChange->source !== 'cocktail' && $request->user()->cannot('manageShelf', $bar)) {
+                abort(403);
+            }
+
+            if (!$stockService->undoChange($bar->id, $changeId)) {
+                abort(409, 'Only the last stock change can be undone.');
+            }
+        } catch (EntityNotFoundException) {
+            abort(404);
         }
 
         return new Response(status: 204);
