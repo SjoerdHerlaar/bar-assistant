@@ -13,10 +13,13 @@ use Illuminate\Support\Facades\Validator;
 use Kami\Cocktail\Rules\ResourceBelongsToBar;
 use BarAssistant\Application\Stock\StockService;
 use Illuminate\Http\Resources\Json\JsonResource;
+use BarAssistant\Application\Stock\DTO\UsedBottle;
 use Kami\Cocktail\Http\Requests\AddBottlesRequest;
+use Kami\Cocktail\Http\Requests\MakeCocktailRequest;
 use Kami\Cocktail\Http\Resources\IngredientStockResource;
 use BarAssistant\Application\Exception\EntityNotFoundException;
 use BarAssistant\Application\Stock\DTO\AddBottlesRequest as AddBottlesDTO;
+use BarAssistant\Application\Stock\DTO\MakeCocktailRequest as MakeCocktailDTO;
 
 class StockController extends Controller
 {
@@ -82,6 +85,51 @@ class StockController extends Controller
             ));
         } catch (EntityNotFoundException) {
             abort(404);
+        }
+
+        return new Response(status: 204);
+    }
+
+    #[OAT\Post(path: '/bars/{id}/stock/cocktails', tags: ['Bar inventory'], operationId: 'makeCocktail', summary: 'Make a cocktail', description: 'Take the ingredients of a cocktail from the bar stock. Amounts come from the recipe, and a sealed bottle is opened when the open one runs out. Ingredients that are left out are not changed, and neither are amounts without a volume, like leaves. Not available to guests.', parameters: [
+        new BAO\Parameters\DatabaseIdParameter(),
+    ], requestBody: new OAT\RequestBody(
+        required: true,
+        content: [
+            new OAT\JsonContent(type: 'object', required: ['cocktail_id', 'ingredients'], properties: [
+                new OAT\Property(property: 'cocktail_id', type: 'integer', example: 1),
+                new OAT\Property(property: 'scale', type: 'number', format: 'float', example: 1, default: 1, description: 'Multiplies all amounts of the recipe'),
+                new OAT\Property(property: 'ingredients', type: 'array', description: 'The bottle used for each ingredient of the recipe', items: new OAT\Items(type: 'object', required: ['recipe_ingredient_id', 'ingredient_id', 'bottle_size_ml'], properties: [
+                    new OAT\Property(property: 'recipe_ingredient_id', type: 'integer', example: 1, description: 'The ingredient as written in the recipe'),
+                    new OAT\Property(property: 'ingredient_id', type: 'integer', example: 2, description: 'The ingredient that was used for it: the same one, a variant or a substitute'),
+                    new OAT\Property(property: 'bottle_size_ml', type: 'number', format: 'float', example: 700),
+                ])),
+            ]),
+        ]
+    ))]
+    #[OAT\Response(response: 204, description: 'Successful response')]
+    #[BAO\NotAuthorizedResponse]
+    #[BAO\NotFoundResponse]
+    #[BAO\ValidationFailedResponse]
+    public function makeCocktail(MakeCocktailRequest $request, StockService $stockService, int $id): Response
+    {
+        $bar = Bar::findOrFail($id);
+        if ($request->user()->cannot('show', $bar) || $request->user()->isBarGuest($bar->id)) {
+            abort(403);
+        }
+
+        try {
+            $stockService->makeCocktail(new MakeCocktailDTO(
+                barId: $bar->id,
+                cocktailId: $request->integer('cocktail_id'),
+                usedBottles: array_map(static fn (array $used): UsedBottle => new UsedBottle(
+                    recipeIngredientId: (int) $used['recipe_ingredient_id'],
+                    ingredientId: (int) $used['ingredient_id'],
+                    bottleSizeMl: (float) $used['bottle_size_ml'],
+                ), array_values($request->validated('ingredients'))),
+                scale: $request->float('scale', 1.0),
+            ));
+        } catch (EntityNotFoundException $e) {
+            abort(404, $e->getMessage());
         }
 
         return new Response(status: 204);
