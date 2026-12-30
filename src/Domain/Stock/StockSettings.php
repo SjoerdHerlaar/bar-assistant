@@ -9,8 +9,11 @@ namespace BarAssistant\Domain\Stock;
  */
 final readonly class StockSettings
 {
+    private const int HISTORY_LIMIT = 50;
+
     private function __construct(
         public bool $isTrackingEnabled = false,
+        public bool $keepsFullHistory = false,
     ) {
     }
 
@@ -19,13 +22,22 @@ final readonly class StockSettings
         return new self();
     }
 
-    public static function create(bool $isTrackingEnabled): self
+    public static function create(bool $isTrackingEnabled, bool $keepsFullHistory = false): self
     {
-        return new self(isTrackingEnabled: $isTrackingEnabled);
+        return new self(isTrackingEnabled: $isTrackingEnabled, keepsFullHistory: $keepsFullHistory);
+    }
+
+    /**
+     * Number of stock changes to keep, or null to keep all of them
+     */
+    public function getHistoryLimit(): ?int
+    {
+        return $this->keepsFullHistory ? null : self::HISTORY_LIMIT;
     }
 
     public function equals(self $other): bool
     {
-        return $this->isTrackingEnabled === $other->isTrackingEnabled;
+        return $this->isTrackingEnabled === $other->isTrackingEnabled
+            && $this->keepsFullHistory === $other->keepsFullHistory;
     }
 }

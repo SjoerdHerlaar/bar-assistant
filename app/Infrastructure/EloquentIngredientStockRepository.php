@@ -40,6 +40,11 @@ final class EloquentIngredientStockRepository implements IngredientStockReposito
         $model->save();
     }
 
+    public function delete(BarId $barId, IngredientId $ingredientId, float $bottleSizeMl): void
+    {
+        self::findModel($barId, $ingredientId, $bottleSizeMl)?->delete();
+    }
+
     private static function findModel(BarId $barId, IngredientId $ingredientId, float $bottleSizeMl): ?BarIngredientStock
     {
         return BarIngredientStock::where('bar_id', $barId->value)

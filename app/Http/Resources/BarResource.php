@@ -79,6 +79,7 @@ class BarResource extends JsonResource
         $settings = is_array($this->settings) ? $this->settings : [];
         $settings['standard_drink_region'] ??= 'uk';
         $settings['stock_tracking_enabled'] ??= false;
+        $settings['keep_full_stock_history'] ??= false;
 
         return [
             'id' => $this->id,

@@ -6,20 +6,27 @@ namespace BarAssistant\Application\Stock;
 
 use BarAssistant\Domain\Bar\BarId;
 use BarAssistant\Domain\Stock\Barcode;
+use BarAssistant\Domain\Stock\StockChange;
 use BarAssistant\Domain\Stock\RecipeVolume;
 use BarAssistant\Domain\Cocktail\CocktailId;
+use BarAssistant\Domain\Stock\StockChangeId;
+use BarAssistant\Domain\Stock\StockMovement;
+use BarAssistant\Domain\Stock\StockSettings;
 use BarAssistant\Domain\Stock\BarcodeProduct;
 use BarAssistant\Domain\Stock\IngredientStock;
 use BarAssistant\Domain\Common\AmountWithUnits;
 use BarAssistant\Domain\Ingredient\IngredientId;
 use BarAssistant\Application\Bar\InventoryService;
+use BarAssistant\Domain\Stock\StockMovementSource;
 use BarAssistant\Domain\Cocktail\CocktailIngredient;
 use BarAssistant\Domain\Cocktail\CocktailRepository;
+use BarAssistant\Domain\Stock\StockChangeRepository;
 use BarAssistant\Domain\Stock\StockSettingsRepository;
 use BarAssistant\Application\Common\TransactionManager;
 use BarAssistant\Domain\Stock\BarcodeProductRepository;
 use BarAssistant\Domain\Stock\IngredientStockRepository;
 use BarAssistant\Application\Stock\DTO\AddBottlesRequest;
+use BarAssistant\Application\Stock\DTO\StockChangeResult;
 use BarAssistant\Application\Stock\DTO\MakeCocktailRequest;
 use BarAssistant\Application\Stock\DTO\BarcodeProductResult;
 use BarAssistant\Application\Stock\DTO\IngredientStockResult;
@@ -32,6 +39,7 @@ final readonly class StockService
         private StockSettingsRepository $stockSettingsRepository,
         private IngredientStockRepository $ingredientStockRepository,
         private BarcodeProductRepository $barcodeProductRepository,
+        private StockChangeRepository $stockChangeRepository,
         private InventoryService $inventoryService,
         private CocktailRepository $cocktailRepository,
         private TransactionManager $transactionManager,
@@ -65,18 +73,19 @@ final readonly class StockService
     /**
      * Also puts the ingredient on the bar inventory, and remembers the barcode if there is one
      */
-    public function addBottles(AddBottlesRequest $request): void
+    public function addBottles(AddBottlesRequest $request): ?StockChangeResult
     {
         $barId = new BarId($request->barId);
         $ingredientId = new IngredientId($request->ingredientId);
-        $this->assertTracksStock($barId);
+        $settings = $this->assertTracksStock($barId);
 
-        $this->transactionManager->transaction(function () use ($request, $barId, $ingredientId): void {
+        return $this->transactionManager->transaction(function () use ($request, $barId, $ingredientId, $settings): ?StockChangeResult {
             $this->inventoryService->putMultipleIngredientsInStock(new BarInventoryStockChangeRequest($barId->value, [$ingredientId->value]));
 
-            $stock = $this->ingredientStockRepository->find($barId, $ingredientId, $request->bottleSizeMl)
-                ?? IngredientStock::create($ingredientId, bottleSizeMl: $request->bottleSizeMl, openVolumeMl: 0);
-            $this->ingredientStockRepository->save($barId, $stock->addBottles($request->count, $request->openVolumeMl));
+            $previousStock = $this->ingredientStockRepository->find($barId, $ingredientId, $request->bottleSizeMl);
+            $stock = ($previousStock ?? IngredientStock::create($ingredientId, bottleSizeMl: $request->bottleSizeMl, openVolumeMl: 0))
+                ->addBottles($request->count, $request->openVolumeMl);
+            $this->ingredientStockRepository->save($barId, $stock);
 
             if ($request->barcode !== null) {
                 $this->barcodeProductRepository->save($barId, BarcodeProduct::create(
@@ -85,6 +94,12 @@ final readonly class StockService
                     bottleSizeMl: $request->bottleSizeMl,
                 ));
             }
+
+            if ($previousStock?->equals($stock)) {
+                return null;
+            }
+
+            return $this->addToHistory($barId, $settings, StockMovementSource::AddBottle, [StockMovement::between($previousStock, $stock)]);
         });
     }
 
@@ -92,10 +107,10 @@ final readonly class StockService
      * Take the ingredients of a cocktail from the stock. Only the given bottles are used,
      * so ingredients of the recipe without stock can be left out.
      */
-    public function makeCocktail(MakeCocktailRequest $request): void
+    public function makeCocktail(MakeCocktailRequest $request): ?StockChangeResult
     {
         $barId = new BarId($request->barId);
-        $this->assertTracksStock($barId);
+        $settings = $this->assertTracksStock($barId);
 
         $cocktail = $this->cocktailRepository->findById(new CocktailId($request->cocktailId));
         if ($cocktail === null || !$cocktail->getBarId()->equals($barId)) {
@@ -107,7 +122,8 @@ final readonly class StockService
             $recipe[$recipeIngredient->ingredientId->value] = $recipeIngredient;
         }
 
-        $this->transactionManager->transaction(function () use ($request, $barId, $recipe): void {
+        return $this->transactionManager->transaction(function () use ($request, $barId, $recipe, $settings): ?StockChangeResult {
+            $movements = [];
             foreach ($request->usedBottles as $usedBottle) {
                 $recipeIngredient = $recipe[$usedBottle->recipeIngredientId] ?? throw new EntityNotFoundException('Ingredient is not in the recipe');
                 $ingredientId = new IngredientId($usedBottle->ingredientId);
@@ -115,11 +131,73 @@ final readonly class StockService
                     ?? throw new EntityNotFoundException('Bottle is not in stock');
 
                 $volumeMl = RecipeVolume::inMl(self::getAmount($recipeIngredient, $ingredientId));
-                if ($volumeMl !== null) {
-                    $this->ingredientStockRepository->save($barId, $stock->useVolume($volumeMl * $request->scale));
+                $newStock = $stock->useVolume(($volumeMl ?? 0) * $request->scale);
+                if (!$newStock->equals($stock)) {
+                    $this->ingredientStockRepository->save($barId, $newStock);
+                    $movements[] = StockMovement::between($stock, $newStock);
                 }
             }
+
+            return $movements === []
+                ? null
+                : $this->addToHistory($barId, $settings, StockMovementSource::Cocktail, $movements, new CocktailId($request->cocktailId));
         });
+    }
+
+    public function findLastChange(int $barId): ?StockChangeResult
+    {
+        $barId = new BarId($barId);
+        $this->assertTracksStock($barId);
+        $change = $this->stockChangeRepository->findLast($barId);
+
+        return $change === null ? null : StockChangeResult::fromDomain($change);
+    }
+
+    /**
+     * Put the stock back to what it was before the last change. The change is removed from
+     * the history, so the one before it can be undone next. Returns false when the given
+     * change is not the last one, because others may have built on it.
+     */
+    public function undoChange(int $barId, string $changeId): bool
+    {
+        $barId = new BarId($barId);
+        $this->assertTracksStock($barId);
+
+        return $this->transactionManager->transaction(function () use ($barId, $changeId): bool {
+            $change = $this->stockChangeRepository->findLast($barId);
+            if ($change === null || !$change->id->equals(StockChangeId::createFrom($changeId))) {
+                return false;
+            }
+
+            // Backwards, because one bottle can be used for several ingredients of a recipe
+            foreach (array_reverse($change->movements) as $movement) {
+                if ($movement->previousStock === null) {
+                    $this->ingredientStockRepository->delete($barId, $movement->ingredientId, $movement->bottleSizeMl);
+                } else {
+                    $this->ingredientStockRepository->save($barId, $movement->previousStock);
+                }
+            }
+
+            $this->stockChangeRepository->delete($barId, $change->id);
+
+            return true;
+        });
+    }
+
+    /**
+     * @param StockMovement[] $movements
+     */
+    private function addToHistory(BarId $barId, StockSettings $settings, StockMovementSource $source, array $movements, ?CocktailId $cocktailId = null): StockChangeResult
+    {
+        $change = StockChange::create(StockChangeId::create(), $source, $movements, $cocktailId);
+        $this->stockChangeRepository->add($barId, $change);
+
+        $limit = $settings->getHistoryLimit();
+        if ($limit !== null) {
+            $this->stockChangeRepository->keepLatest($barId, $limit);
+        }
+
+        return StockChangeResult::fromDomain($change);
     }
 
     /**
@@ -136,11 +214,13 @@ final readonly class StockService
         return $recipeIngredient->amountWithUnits;
     }
 
-    private function assertTracksStock(BarId $barId): void
+    private function assertTracksStock(BarId $barId): StockSettings
     {
         $settings = $this->stockSettingsRepository->findByBarId($barId);
         if ($settings === null || !$settings->isTrackingEnabled) {
             throw new EntityNotFoundException('This bar does not track stock');
         }
+
+        return $settings;
     }
 }

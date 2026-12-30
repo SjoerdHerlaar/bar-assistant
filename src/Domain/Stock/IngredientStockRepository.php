@@ -17,4 +17,6 @@ interface IngredientStockRepository
     public function find(BarId $barId, IngredientId $ingredientId, float $bottleSizeMl): ?IngredientStock;
 
     public function save(BarId $barId, IngredientStock $stock): void;
+
+    public function delete(BarId $barId, IngredientId $ingredientId, float $bottleSizeMl): void;
 }

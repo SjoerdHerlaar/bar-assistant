@@ -13,6 +13,7 @@ use Illuminate\Testing\TestResponse;
 use Kami\Cocktail\Models\Ingredient;
 use Illuminate\Database\QueryException;
 use Kami\Cocktail\Models\BarIngredient;
+use Kami\Cocktail\Models\StockMovement;
 use Kami\Cocktail\Models\BarIngredientStock;
 use Kami\Cocktail\Models\CocktailIngredient;
 use Kami\Cocktail\Models\Enums\UserRoleEnum;
@@ -158,7 +159,7 @@ class StockControllerTest extends TestCase
             'count' => 3,
             'open_volume_ml' => 300.5,
             'barcode' => '4 006381 333931',
-        ])->assertNoContent();
+        ])->assertOk();
 
         $this->assertDatabaseHas('bar_ingredients', ['bar_id' => $this->bar->id, 'ingredient_id' => $gin->id]);
         $this->assertDatabaseHas('bar_ingredient_stock', [
@@ -179,8 +180,8 @@ class StockControllerTest extends TestCase
         $this->addStock($this->bar, $gin);
         $body = ['ingredient_id' => $gin->id, 'count' => 1];
 
-        $this->postJson("/api/bars/{$this->bar->id}/stock/bottles", [...$body, 'bottle_size_ml' => 700])->assertNoContent();
-        $this->postJson("/api/bars/{$this->bar->id}/stock/bottles", [...$body, 'bottle_size_ml' => 1000])->assertNoContent();
+        $this->postJson("/api/bars/{$this->bar->id}/stock/bottles", [...$body, 'bottle_size_ml' => 700])->assertOk();
+        $this->postJson("/api/bars/{$this->bar->id}/stock/bottles", [...$body, 'bottle_size_ml' => 1000])->assertOk();
 
         $this->getJson("/api/bars/{$this->bar->id}/stock")
             ->assertJsonCount(2, 'data')
@@ -198,8 +199,8 @@ class StockControllerTest extends TestCase
         $gin = $this->addToInventory($this->bar);
         $rum = $this->addToInventory($this->bar);
 
-        $this->postJson("/api/bars/{$this->bar->id}/stock/bottles", [...$body, 'ingredient_id' => $gin->id])->assertNoContent();
-        $this->postJson("/api/bars/{$this->bar->id}/stock/bottles", [...$body, 'ingredient_id' => $rum->id])->assertNoContent();
+        $this->postJson("/api/bars/{$this->bar->id}/stock/bottles", [...$body, 'ingredient_id' => $gin->id])->assertOk();
+        $this->postJson("/api/bars/{$this->bar->id}/stock/bottles", [...$body, 'ingredient_id' => $rum->id])->assertOk();
 
         $this->assertDatabaseCount('barcode_products', 1);
         $this->assertDatabaseHas('barcode_products', ['ingredient_id' => $rum->id]);
@@ -307,7 +308,7 @@ class StockControllerTest extends TestCase
         $this->addToRecipe($cocktail, $rum, 30, 'ml');
 
         // Rum is left out
-        $this->makeCocktail($cocktail, [[$gin, $gin], [$soda, $soda], [$mint, $mint]], scale: 2)->assertNoContent();
+        $this->makeCocktail($cocktail, [[$gin, $gin], [$soda, $soda], [$mint, $mint]], scale: 2)->assertOk();
 
         $this->assertStock($gin, 210.5, 2);
         $this->assertStock($soda, 130.5, 2);
@@ -322,7 +323,7 @@ class StockControllerTest extends TestCase
         $cocktail = Cocktail::factory()->for($this->bar)->create();
         $this->addToRecipe($cocktail, $gin, 260, 'ml');
 
-        $this->makeCocktail($cocktail, [[$gin, $gin]])->assertNoContent();
+        $this->makeCocktail($cocktail, [[$gin, $gin]])->assertOk();
 
         $this->assertStock($gin, 690.5, 1);
     }
@@ -343,7 +344,7 @@ class StockControllerTest extends TestCase
             'units' => 'ml',
         ]);
 
-        $this->makeCocktail($cocktail, [[$gin, $londonDry, 1000], [$lemon, $lime]])->assertNoContent();
+        $this->makeCocktail($cocktail, [[$gin, $londonDry, 1000], [$lemon, $lime]])->assertOk();
 
         $this->assertStock($londonDry, 250.5, 2, bottleSizeMl: 700);
         $this->assertStock($londonDry, 190.5, 2, bottleSizeMl: 1000);
@@ -405,7 +406,7 @@ class StockControllerTest extends TestCase
         $this->actingAs($outsider);
         $this->makeCocktail($cocktail, [[$gin, $gin]])->assertForbidden();
         $this->actingAs($general);
-        $this->makeCocktail($cocktail, [[$gin, $gin]])->assertNoContent();
+        $this->makeCocktail($cocktail, [[$gin, $gin]])->assertOk();
 
         $this->assertStock($gin, 190.5, 2);
     }
@@ -422,6 +423,167 @@ class StockControllerTest extends TestCase
         $this->makeCocktail($cocktail, [[$gin, $gin]])->assertNotFound();
 
         $this->assertStock($gin, 250.5, 2);
+    }
+
+    public function test_undo_puts_back_a_cocktail(): void
+    {
+        [$gin, $lime] = [$this->addToInventory($this->bar), $this->addToInventory($this->bar)];
+        $this->addStock($this->bar, $gin);
+        $this->addStock($this->bar, $lime);
+        $cocktail = Cocktail::factory()->for($this->bar)->create();
+        [$tonic, $bitter] = Ingredient::factory()->for($this->bar)->count(2)->create()->all();
+        $this->addToRecipe($cocktail, $gin, 260, 'ml');
+        $this->addToRecipe($cocktail, $tonic, 30, 'ml');
+        $this->addToRecipe($cocktail, $bitter, 6, 'leaves');
+
+        // Gin is used twice from the same bottle, the second time after opening the next one
+        $changeId = $this->makeCocktail($cocktail, [[$gin, $gin], [$tonic, $gin], [$bitter, $lime]])->assertOk()->json('data.id');
+        $this->assertStock($gin, 660.5, 1);
+        $this->assertDatabaseCount('stock_movements', 2);
+        $this->assertDatabaseHas('stock_movements', ['change_id' => $changeId, 'change_ml' => -260, 'source' => 'cocktail', 'cocktail_id' => $cocktail->id]);
+
+        $this->undo($changeId)->assertNoContent();
+
+        $this->assertStock($gin, 250.5, 2);
+        $this->assertStock($lime, 250.5, 2);
+        $this->assertDatabaseCount('stock_movements', 0);
+    }
+
+    public function test_undo_puts_back_added_bottles(): void
+    {
+        $gin = $this->addToInventory($this->bar);
+        $this->addStock($this->bar, $gin);
+        $body = ['ingredient_id' => $gin->id, 'count' => 1, 'open_volume_ml' => 100];
+        $first = $this->postJson("/api/bars/{$this->bar->id}/stock/bottles", [...$body, 'bottle_size_ml' => 700])->json('data.id');
+        $second = $this->postJson("/api/bars/{$this->bar->id}/stock/bottles", [...$body, 'bottle_size_ml' => 1000])->json('data.id');
+
+        $this->undo($first)->assertConflict();
+        $this->undo($second)->assertNoContent();
+        $this->assertDatabaseMissing('bar_ingredient_stock', ['bottle_size_ml' => 1000]);
+        $this->undo($second)->assertConflict();
+        $this->undo($first)->assertNoContent();
+        $this->assertStock($gin, 250.5, 2);
+        $this->undo($first)->assertConflict();
+    }
+
+    public function test_nothing_is_recorded_when_the_stock_stays_the_same(): void
+    {
+        $gin = $this->addToInventory($this->bar);
+        $this->addStock($this->bar, $gin);
+        $cocktail = Cocktail::factory()->for($this->bar)->create();
+        $this->addToRecipe($cocktail, $gin, 6, 'leaves');
+
+        $this->makeCocktail($cocktail, [[$gin, $gin]])->assertOk()->assertJsonPath('data.id', null);
+
+        $this->assertDatabaseCount('stock_movements', 0);
+    }
+
+    public function test_history_keeps_the_last_50_changes_of_each_bar(): void
+    {
+        $otherBar = Bar::factory()->create();
+        $this->addMovements($otherBar, $this->addToInventory($otherBar), 60);
+        $gin = $this->addToInventory($this->bar);
+        $this->addStock($this->bar, $gin);
+        // Two movements per change, a change is never cut in half
+        $this->addMovements($this->bar, $gin, 60);
+        $this->addMovements($this->bar, $gin, 60);
+        $cocktail = Cocktail::factory()->for($this->bar)->create();
+        $this->addToRecipe($cocktail, $gin, 10, 'ml');
+
+        $changeId = $this->makeCocktail($cocktail, [[$gin, $gin]])->json('data.id');
+
+        $changeIds = StockMovement::where('bar_id', $this->bar->id)->orderBy('id')->pluck('change_id');
+        $this->assertCount(50, $changeIds->unique());
+        $this->assertCount(99, $changeIds);
+        $this->assertSame($changeId, $changeIds->last());
+        $this->assertSame(60, StockMovement::where('bar_id', $otherBar->id)->count());
+    }
+
+    public function test_history_keeps_everything_when_the_bar_wants_that(): void
+    {
+        $this->bar->settings = ['stock_tracking_enabled' => true, 'keep_full_stock_history' => true];
+        $this->bar->save();
+        $gin = $this->addToInventory($this->bar);
+        $this->addStock($this->bar, $gin);
+        $this->addMovements($this->bar, $gin, 60);
+        $cocktail = Cocktail::factory()->for($this->bar)->create();
+        $this->addToRecipe($cocktail, $gin, 10, 'ml');
+
+        $this->makeCocktail($cocktail, [[$gin, $gin]])->assertOk();
+
+        $this->assertDatabaseCount('stock_movements', 61);
+    }
+
+    public function test_removing_an_ingredient_from_the_inventory_deletes_its_history(): void
+    {
+        [$gin, $lime] = [$this->addToInventory($this->bar), $this->addToInventory($this->bar)];
+        $this->addStock($this->bar, $gin);
+        $this->addStock($this->bar, $lime);
+        $cocktail = Cocktail::factory()->for($this->bar)->create();
+        $this->addToRecipe($cocktail, $gin, 60, 'ml');
+        $this->addToRecipe($cocktail, $lime, 30, 'ml');
+        $changeId = $this->makeCocktail($cocktail, [[$gin, $gin], [$lime, $lime]])->json('data.id');
+
+        $this->postJson("/api/bars/{$this->bar->id}/inventory/ingredients/batch-delete", ['ingredients' => [$gin->id]])->assertNoContent();
+        $this->assertDatabaseCount('stock_movements', 1);
+        $this->undo($changeId)->assertNoContent();
+
+        $this->assertStock($lime, 250.5, 2);
+        $this->assertDatabaseMissing('bar_ingredient_stock', ['ingredient_id' => $gin->id]);
+    }
+
+    public function test_undo_needs_the_same_access_as_the_change(): void
+    {
+        $gin = $this->addToInventory($this->bar);
+        $this->addStock($this->bar, $gin);
+        $cocktail = Cocktail::factory()->for($this->bar)->create();
+        $this->addToRecipe($cocktail, $gin, 60, 'ml');
+        [$general, $guest, $outsider] = User::factory()->count(3)->create()->all();
+        $general->joinBarAs($this->bar, UserRoleEnum::General);
+        $guest->joinBarAs($this->bar, UserRoleEnum::Guest);
+        $bottles = $this->postJson("/api/bars/{$this->bar->id}/stock/bottles", ['ingredient_id' => $gin->id, 'bottle_size_ml' => 700, 'count' => 1])->json('data.id');
+
+        $this->actingAs($general);
+        $this->undo($bottles)->assertForbidden();
+        $made = $this->makeCocktail($cocktail, [[$gin, $gin]])->json('data.id');
+        $this->actingAs($guest);
+        $this->undo($made)->assertForbidden();
+        $this->actingAs($outsider);
+        $this->undo($made)->assertForbidden();
+        $this->actingAs($general);
+        $this->undo($made)->assertNoContent();
+
+        $this->assertStock($gin, 250.5, 3);
+    }
+
+    public function test_undo_is_not_found_when_stock_tracking_is_off(): void
+    {
+        $this->bar->settings = [];
+        $this->bar->save();
+
+        $this->undo('01KDQ5V3B6Q8J4T2M9XW7ZC1RA')->assertNotFound();
+    }
+
+    private function undo(string $changeId): TestResponse
+    {
+        return $this->postJson("/api/bars/{$this->bar->id}/stock/changes/{$changeId}/undo");
+    }
+
+    /**
+     * Adds one movement to each of the changes "change-1" to "change-{$count}"
+     */
+    private function addMovements(Bar $bar, Ingredient $ingredient, int $count): void
+    {
+        foreach (range(1, $count) as $i) {
+            $movement = new StockMovement();
+            $movement->change_id = "change-{$i}";
+            $movement->bar_id = $bar->id;
+            $movement->ingredient_id = $ingredient->id;
+            $movement->bottle_size_ml = 700;
+            $movement->change_ml = -10;
+            $movement->source = 'cocktail';
+            $movement->save();
+        }
     }
 
     /**

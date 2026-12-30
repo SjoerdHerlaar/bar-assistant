@@ -9868,8 +9868,25 @@ paths:
                   example: '4006381333931'
               type: object
       responses:
-        '204':
+        '200':
           description: 'Successful response'
+          headers:
+            x-ratelimit-limit:
+              description: 'Max number of attempts.'
+              schema:
+                type: integer
+            x-ratelimit-remaining:
+              description: 'Remaining number of attempts.'
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                required:
+                  - data
+                properties:
+                  data: { $ref: '#/components/schemas/StockChange' }
+                type: object
         '403':
           description: 'You are not authorized for this action.'
           headers:
@@ -9958,8 +9975,25 @@ paths:
                   items: { required: [recipe_ingredient_id, ingredient_id, bottle_size_ml], properties: { recipe_ingredient_id: { description: 'The ingredient as written in the recipe', type: integer, example: 1 }, ingredient_id: { description: 'The ingredient that was used for it: the same one, a variant or a substitute', type: integer, example: 2 }, bottle_size_ml: { type: number, format: float, example: 700 } }, type: object }
               type: object
       responses:
-        '204':
+        '200':
           description: 'Successful response'
+          headers:
+            x-ratelimit-limit:
+              description: 'Max number of attempts.'
+              schema:
+                type: integer
+            x-ratelimit-remaining:
+              description: 'Remaining number of attempts.'
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                required:
+                  - data
+                properties:
+                  data: { $ref: '#/components/schemas/StockChange' }
+                type: object
         '403':
           description: 'You are not authorized for this action.'
           headers:
@@ -10009,6 +10043,67 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ValidationError'
+  '/bars/{id}/stock/changes/{changeId}/undo':
+    post:
+      tags:
+        - 'Bar inventory'
+      summary: 'Undo stock change'
+      description: 'Put the stock back to what it was before the last change. Only the last change can be undone. Members can undo a cocktail, other changes are only for the bar owner and admins. Not available to guests.'
+      operationId: undoStockChange
+      parameters:
+        -
+          name: id
+          in: path
+          description: 'Database id of a resource'
+          required: true
+          schema:
+            type: integer
+        -
+          name: changeId
+          in: path
+          description: 'Id of the last stock change'
+          required: true
+          schema:
+            type: string
+      responses:
+        '204':
+          description: 'Successful response'
+        '403':
+          description: 'You are not authorized for this action.'
+          headers:
+            x-ratelimit-limit:
+              description: 'Max number of attempts.'
+              schema:
+                type: integer
+            x-ratelimit-remaining:
+              description: 'Remaining number of attempts.'
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                properties:
+                  data: { $ref: '#/components/schemas/APIError' }
+                type: object
+        '404':
+          description: 'Resource record not found.'
+          headers:
+            x-ratelimit-limit:
+              description: 'Max number of attempts.'
+              schema:
+                type: integer
+            x-ratelimit-remaining:
+              description: 'Remaining number of attempts.'
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                properties:
+                  data: { $ref: '#/components/schemas/APIError' }
+                type: object
+        '409':
+          description: 'This is not the last change'
   '/bars/{id}/stock-settings':
     put:
       tags:
@@ -10036,6 +10131,10 @@ paths:
                   description: 'Track how much is left of each ingredient in the bar inventory'
                   type: boolean
                   example: true
+                keep_full_stock_history:
+                  description: 'Keep all stock changes instead of the last 50. Leave out to keep the current value.'
+                  type: boolean
+                  example: false
               type: object
       responses:
         '204':
@@ -13250,6 +13349,18 @@ components:
             type: string
             example: 'Captin Morgon'
       type: object
+    StockChange:
+      description: 'A change to the bar stock that can be undone as long as it is the last one'
+      required:
+        - id
+      properties:
+        id:
+          description: 'Empty when the stock stayed the same'
+          type:
+            - string
+            - 'null'
+          example: 01KDQ5V3B6Q8J4T2M9XW7ZC1RA
+      type: object
     Subscription:
       description: 'Subscription resource'
       required:
@@ -13689,6 +13800,10 @@ components:
           example: uk
         stock_tracking_enabled:
           description: 'Whether the bar tracks how much is left of each ingredient. Change it with `PUT /bars/{id}/stock-settings`.'
+          type: boolean
+          example: false
+        keep_full_stock_history:
+          description: 'Whether the bar keeps all stock changes instead of the last 50. Change it with `PUT /bars/{id}/stock-settings`.'
           type: boolean
           example: false
       type: object

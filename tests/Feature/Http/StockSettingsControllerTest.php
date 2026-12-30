@@ -102,7 +102,20 @@ class StockSettingsControllerTest extends TestCase
             'default_units' => 'cl',
             'standard_drink_region' => 'us',
             'stock_tracking_enabled' => true,
+            'keep_full_stock_history' => false,
         ], $this->bar->settings);
+    }
+
+    public function test_full_history_is_off_by_default_and_kept_when_left_out(): void
+    {
+        $this->getJson('/api/bars/1')->assertJsonPath('data.settings.keep_full_stock_history', false);
+
+        $this->putJson('/api/bars/1/stock-settings', ['stock_tracking_enabled' => true, 'keep_full_stock_history' => true])->assertNoContent();
+        $this->putJson('/api/bars/1/stock-settings', ['stock_tracking_enabled' => true])->assertNoContent();
+        $this->getJson('/api/bars/1')->assertJsonPath('data.settings.keep_full_stock_history', true);
+
+        $this->putJson('/api/bars/1/stock-settings', ['stock_tracking_enabled' => true, 'keep_full_stock_history' => false])->assertNoContent();
+        $this->getJson('/api/bars/1')->assertJsonPath('data.settings.keep_full_stock_history', false);
     }
 
     public function test_updating_the_bar_keeps_stock_tracking_on(): void
