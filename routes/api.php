@@ -26,6 +26,7 @@ use Kami\Cocktail\Http\Controllers\CocktailController;
 use Kami\Cocktail\Http\Controllers\GenerateController;
 use Kami\Cocktail\Http\Controllers\UtensilsController;
 use Laravel\Paddle\Http\Controllers\WebhookController;
+use Kami\Cocktail\Http\Controllers\PartyModeController;
 use Kami\Cocktail\Http\Controllers\ScaleUnitController;
 use Kami\Cocktail\Http\Controllers\CalculatorController;
 use Kami\Cocktail\Http\Controllers\CollectionController;
@@ -281,6 +282,8 @@ Route::middleware($apiMiddleware)->group(function () {
         Route::post('/{id}/scale-unit/heartbeat', [ScaleUnitController::class, 'heartbeat'])->name('bars.scale-unit.heartbeat')->middleware(['ability:stock.write']);
         Route::post('/{id}/scale-unit/readings', [ScaleUnitController::class, 'reading'])->name('bars.scale-unit.reading')->middleware(['ability:stock.write']);
         Route::put('/{id}/stock-settings', [StockSettingsController::class, 'update'])->name('bars.stock-settings.update')->middleware(['ability:bars.write']);
+        Route::put('/{id}/party-mode/pin', [PartyModeController::class, 'updatePin'])->name('bars.party-mode.update-pin')->middleware(['ability:bars.write']);
+        Route::post('/{id}/party-mode/check-pin', [PartyModeController::class, 'checkPin'])->name('bars.party-mode.check-pin')->middleware(['throttle:party-mode-pin', 'ability:bars.read']);
 
         Route::prefix('/{id}/inventory')->middleware(['ability:*'])->group(function () {
             Route::get('/ingredients', [BarInventoryController::class, 'inventoryIngredients'])->middleware(['ability:*']);

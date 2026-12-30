@@ -21,6 +21,8 @@ class BarSettings
     public bool $keepFullStockHistory = false;
     #[OAT\Property(property: 'low_stock_threshold_ml', example: 100, description: 'Alcoholic ingredients with less stock than this go on the shopping list of the bar owner. Null when this is off. Change it with `PUT /bars/{id}/stock-settings`.')]
     public ?float $lowStockThresholdMl = null;
+    #[OAT\Property(property: 'party_mode_pin_set', example: false, description: 'Whether the bar has a PIN to leave party mode. Set it with `PUT /bars/{id}/party-mode/pin`.')]
+    public bool $partyModePinSet = false;
 
     /**
      * @return array<string, string|bool|float|null>
@@ -34,6 +36,7 @@ class BarSettings
             'stock_tracking_enabled' => $this->stockTrackingEnabled,
             'keep_full_stock_history' => $this->keepFullStockHistory,
             'low_stock_threshold_ml' => $this->lowStockThresholdMl,
+            'party_mode_pin_set' => $this->partyModePinSet,
         ];
     }
 }
