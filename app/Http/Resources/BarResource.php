@@ -8,6 +8,7 @@ use OpenApi\Attributes as OAT;
 use Kami\Cocktail\Models\Enums\BarStatusEnum;
 use Kami\Cocktail\OpenAPI\Schemas\BarSettings;
 use Illuminate\Http\Resources\Json\JsonResource;
+use Kami\Cocktail\Infrastructure\EloquentPartyModePinRepository;
 
 /**
  * @mixin \Kami\Cocktail\Models\Bar
@@ -81,6 +82,9 @@ class BarResource extends JsonResource
         $settings['stock_tracking_enabled'] ??= false;
         $settings['keep_full_stock_history'] ??= false;
         $settings['low_stock_threshold_ml'] ??= null;
+        // The hash of the PIN never leaves the server
+        $settings['party_mode_pin_set'] = isset($settings[EloquentPartyModePinRepository::PIN_HASH_KEY]);
+        unset($settings[EloquentPartyModePinRepository::PIN_HASH_KEY]);
 
         return [
             'id' => $this->id,
