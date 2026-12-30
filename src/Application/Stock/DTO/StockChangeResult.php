@@ -10,15 +10,20 @@ final readonly class StockChangeResult
 {
     /**
      * @param string $source How the stock was changed, see StockMovementSource
+     * @param string[] $addedToShoppingList Names of ingredients that ran low
      */
     public function __construct(
         public string $id,
         public string $source,
+        public array $addedToShoppingList = [],
     ) {
     }
 
-    public static function fromDomain(StockChange $change): self
+    /**
+     * @param string[] $addedToShoppingList
+     */
+    public static function fromDomain(StockChange $change, array $addedToShoppingList = []): self
     {
-        return new self(id: $change->id->value, source: $change->source->value);
+        return new self(id: $change->id->value, source: $change->source->value, addedToShoppingList: $addedToShoppingList);
     }
 }

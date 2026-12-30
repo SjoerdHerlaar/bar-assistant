@@ -13,7 +13,9 @@ use Illuminate\Testing\TestResponse;
 use Kami\Cocktail\Models\Ingredient;
 use Illuminate\Database\QueryException;
 use Kami\Cocktail\Models\BarIngredient;
+use Kami\Cocktail\Models\BarMembership;
 use Kami\Cocktail\Models\StockMovement;
+use Kami\Cocktail\Models\UserShoppingList;
 use Kami\Cocktail\Models\BarIngredientStock;
 use Kami\Cocktail\Models\CocktailIngredient;
 use Kami\Cocktail\Models\Enums\UserRoleEnum;
@@ -562,6 +564,144 @@ class StockControllerTest extends TestCase
         $this->bar->save();
 
         $this->undo('01KDQ5V3B6Q8J4T2M9XW7ZC1RA')->assertNotFound();
+    }
+
+    public function test_low_stock_goes_on_the_shopping_list_of_the_owner_once(): void
+    {
+        $this->setLowStockThreshold(100);
+        $gin = $this->addAlcohol(150);
+        $cocktail = Cocktail::factory()->for($this->bar)->create();
+        $this->addToRecipe($cocktail, $gin, 50, 'ml');
+        $general = User::factory()->create();
+        $general->joinBarAs($this->bar, UserRoleEnum::General);
+        $this->actingAs($general);
+
+        // Exactly on the threshold is not low yet
+        $this->makeCocktail($cocktail, [[$gin, $gin]])->assertOk()->assertJsonPath('data.added_to_shopping_list', []);
+        $this->makeCocktail($cocktail, [[$gin, $gin]], scale: 0.2)->assertOk()->assertJsonPath('data.added_to_shopping_list', [$gin->name]);
+
+        $this->assertSame([[$this->bar->created_user_id, $gin->id, 1]], $this->getShoppingLists());
+
+        // Taken off by hand: it was already low, so it is not put back
+        UserShoppingList::query()->delete();
+        $this->makeCocktail($cocktail, [[$gin, $gin]])->assertOk()->assertJsonPath('data.added_to_shopping_list', []);
+        $this->assertSame([], $this->getShoppingLists());
+    }
+
+    public function test_low_stock_keeps_the_quantity_that_is_already_on_the_shopping_list(): void
+    {
+        $this->setLowStockThreshold(100);
+        $gin = $this->addAlcohol(120);
+        $this->putOnShoppingList($gin, quantity: 3);
+        $cocktail = Cocktail::factory()->for($this->bar)->create();
+        $this->addToRecipe($cocktail, $gin, 50, 'ml');
+
+        $this->makeCocktail($cocktail, [[$gin, $gin]])->assertOk()->assertJsonPath('data.added_to_shopping_list', []);
+
+        $this->assertSame([[$this->bar->created_user_id, $gin->id, 3]], $this->getShoppingLists());
+    }
+
+    public function test_low_stock_skips_other_bottles_ingredients_without_alcohol_and_bars_without_a_threshold(): void
+    {
+        $gin = $this->addAlcohol(120);
+        $rum = $this->addAlcohol(120, sealedCount: 1);
+        $vodka = $this->addAlcohol(120);
+        $this->addStock($this->bar, $vodka, bottleSizeMl: 1000);
+        $lime = $this->addAlcohol(120, strength: 0);
+        $cocktail = Cocktail::factory()->for($this->bar)->create();
+        foreach ([$gin, $rum, $vodka, $lime] as $ingredient) {
+            $this->addToRecipe($cocktail, $ingredient, 50, 'ml');
+        }
+
+        $this->makeCocktail($cocktail, [[$gin, $gin]])->assertOk()->assertJsonPath('data.added_to_shopping_list', []);
+        $this->setLowStockThreshold(100);
+        $this->makeCocktail($cocktail, [[$rum, $rum], [$vodka, $vodka], [$lime, $lime]])->assertOk()->assertJsonPath('data.added_to_shopping_list', []);
+
+        $this->assertSame([], $this->getShoppingLists());
+    }
+
+    public function test_adding_a_bottle_takes_the_ingredient_off_the_shopping_list(): void
+    {
+        $this->setLowStockThreshold(100);
+        $gin = $this->addAlcohol(50);
+        $rum = $this->addAlcohol(50);
+        $lime = $this->addAlcohol(50, strength: 0);
+        array_map($this->putOnShoppingList(...), [$gin, $rum, $lime]);
+
+        foreach ([$gin, $lime] as $ingredient) {
+            $this->postJson("/api/bars/{$this->bar->id}/stock/bottles", ['ingredient_id' => $ingredient->id, 'bottle_size_ml' => 1000, 'count' => 1])->assertOk();
+        }
+        // Still below the threshold
+        $this->postJson("/api/bars/{$this->bar->id}/stock/bottles", ['ingredient_id' => $rum->id, 'bottle_size_ml' => 700, 'count' => 1, 'open_volume_ml' => 99])->assertOk();
+
+        $this->assertSame([$rum->id, $lime->id], array_column($this->getShoppingLists(), 1));
+    }
+
+    public function test_undo_takes_the_ingredient_off_the_shopping_list_again(): void
+    {
+        $this->setLowStockThreshold(100);
+        $gin = $this->addAlcohol(120);
+        $cocktail = Cocktail::factory()->for($this->bar)->create();
+        $this->addToRecipe($cocktail, $gin, 50, 'ml');
+        $changeId = $this->makeCocktail($cocktail, [[$gin, $gin]])->json('data.id');
+        $this->assertCount(1, $this->getShoppingLists());
+
+        $this->undo($changeId)->assertNoContent();
+
+        $this->assertSame([], $this->getShoppingLists());
+    }
+
+    public function test_low_stock_is_skipped_when_the_owner_left_the_bar(): void
+    {
+        $this->setLowStockThreshold(100);
+        $gin = $this->addAlcohol(120);
+        $cocktail = Cocktail::factory()->for($this->bar)->create();
+        $this->addToRecipe($cocktail, $gin, 50, 'ml');
+        $admin = User::factory()->create();
+        $admin->joinBarAs($this->bar, UserRoleEnum::Admin);
+        $this->bar->memberships()->where('user_id', $this->bar->created_user_id)->delete();
+        $this->actingAs($admin);
+
+        $this->makeCocktail($cocktail, [[$gin, $gin]])->assertOk()->assertJsonPath('data.added_to_shopping_list', []);
+
+        $this->assertSame([], $this->getShoppingLists());
+    }
+
+    private function setLowStockThreshold(float $volumeMl): void
+    {
+        $this->bar->settings = ['stock_tracking_enabled' => true, 'low_stock_threshold_ml' => $volumeMl];
+        $this->bar->save();
+    }
+
+    private function addAlcohol(float $openVolumeMl, int $sealedCount = 0, float $strength = 40): Ingredient
+    {
+        $ingredient = $this->addToInventory($this->bar);
+        $ingredient->strength = $strength;
+        $ingredient->save();
+        $this->addStock($this->bar, $ingredient);
+        BarIngredientStock::where('ingredient_id', $ingredient->id)->update(['open_volume_ml' => $openVolumeMl, 'sealed_count' => $sealedCount]);
+
+        return $ingredient;
+    }
+
+    private function putOnShoppingList(Ingredient $ingredient, int $quantity = 1): void
+    {
+        $item = new UserShoppingList();
+        $item->ingredient_id = $ingredient->id;
+        $item->quantity = $quantity;
+        $this->bar->memberships()->where('user_id', $this->bar->created_user_id)->firstOrFail()->shoppingListIngredients()->save($item);
+    }
+
+    /**
+     * @return array<array{int, int, int}> User, ingredient and quantity of everything on a shopping list
+     */
+    private function getShoppingLists(): array
+    {
+        return $this->bar->memberships()->with('shoppingListIngredients')->get()->flatMap(
+            static fn (BarMembership $membership) => $membership->shoppingListIngredients->sortBy('ingredient_id')->map(
+                static fn (UserShoppingList $item) => [$membership->user_id, $item->ingredient_id, $item->quantity]
+            )
+        )->values()->all();
     }
 
     private function undo(string $changeId): TestResponse

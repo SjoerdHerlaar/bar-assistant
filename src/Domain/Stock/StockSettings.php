@@ -14,6 +14,7 @@ final readonly class StockSettings
     private function __construct(
         public bool $isTrackingEnabled = false,
         public bool $keepsFullHistory = false,
+        public ?LowStockThreshold $lowStockThreshold = null,
     ) {
     }
 
@@ -22,9 +23,12 @@ final readonly class StockSettings
         return new self();
     }
 
-    public static function create(bool $isTrackingEnabled, bool $keepsFullHistory = false): self
+    /**
+     * @param ?LowStockThreshold $lowStockThreshold Null when low stock should not go on the shopping list
+     */
+    public static function create(bool $isTrackingEnabled, bool $keepsFullHistory = false, ?LowStockThreshold $lowStockThreshold = null): self
     {
-        return new self(isTrackingEnabled: $isTrackingEnabled, keepsFullHistory: $keepsFullHistory);
+        return new self(isTrackingEnabled: $isTrackingEnabled, keepsFullHistory: $keepsFullHistory, lowStockThreshold: $lowStockThreshold);
     }
 
     /**
@@ -38,6 +42,7 @@ final readonly class StockSettings
     public function equals(self $other): bool
     {
         return $this->isTrackingEnabled === $other->isTrackingEnabled
-            && $this->keepsFullHistory === $other->keepsFullHistory;
+            && $this->keepsFullHistory === $other->keepsFullHistory
+            && $this->lowStockThreshold?->volumeMl === $other->lowStockThreshold?->volumeMl;
     }
 }
