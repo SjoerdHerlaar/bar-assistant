@@ -106,6 +106,23 @@ class PartyModeControllerTest extends TestCase
         $this->postJson('/api/bars/1/party-mode/check-pin', ['pin' => '1234'])->assertNoContent();
     }
 
+    public function test_only_admins_can_update_the_settings(): void
+    {
+        $this->getJson('/api/bars/1')->assertJsonPath('data.settings.guests_see_only_available_cocktails', false);
+        $this->putJson('/api/bars/1/party-mode/pin', ['pin' => '1234'])->assertNoContent();
+
+        $this->putJson('/api/bars/1/party-mode/settings', ['guests_see_only_available_cocktails' => true])->assertNoContent();
+        $this->getJson('/api/bars/1')
+            ->assertJsonPath('data.settings.guests_see_only_available_cocktails', true)
+            ->assertJsonPath('data.settings.party_mode_pin_set', true);
+
+        $this->putJson('/api/bars/1/party-mode/settings', [])->assertUnprocessable();
+
+        $this->actingAsMember(UserRoleEnum::General);
+        $this->putJson('/api/bars/1/party-mode/settings', ['guests_see_only_available_cocktails' => false])->assertForbidden();
+        $this->assertTrue($this->bar->refresh()->settings['guests_see_only_available_cocktails']);
+    }
+
     #[DataProvider('invalidPins')]
     public function test_invalid_pin_is_rejected(mixed $pin): void
     {

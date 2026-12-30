@@ -11,10 +11,43 @@ use Kami\Cocktail\OpenAPI as BAO;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Validation\ValidationException;
 use Kami\Cocktail\Http\Requests\PartyModePinRequest;
+use Kami\Cocktail\Http\Requests\PartyModeSettingsRequest;
 use BarAssistant\Application\PartyMode\PartyModePinService;
+use BarAssistant\Application\PartyMode\PartyModeSettingsService;
 
 class PartyModeController extends Controller
 {
+    #[OAT\Put(path: '/bars/{id}/party-mode/settings', tags: ['Bars'], operationId: 'updatePartyModeSettings', description: 'Update party mode settings of a bar. Only available to the bar owner and admins.', summary: 'Update party mode settings', parameters: [
+        new BAO\Parameters\DatabaseIdParameter(),
+    ], requestBody: new OAT\RequestBody(
+        required: true,
+        content: [
+            new OAT\JsonContent(type: 'object', required: ['guests_see_only_available_cocktails'], properties: [
+                new OAT\Property(property: 'guests_see_only_available_cocktails', type: 'boolean', example: true, description: 'Leave cocktails that can not be made with the current stock out of the public list'),
+            ]),
+        ]
+    ))]
+    #[OAT\Response(response: 204, description: 'Successful response')]
+    #[BAO\NotAuthorizedResponse]
+    #[BAO\NotFoundResponse]
+    #[BAO\ValidationFailedResponse]
+    public function updateSettings(PartyModeSettingsRequest $request, PartyModeSettingsService $partyModeSettingsService, int $id): Response
+    {
+        $bar = Bar::findOrFail($id);
+        if ($request->user()->cannot('edit', $bar)) {
+            abort(403);
+        }
+
+        $partyModeSettingsService->updateSettings(
+            barId: $bar->id,
+            guestsSeeOnlyAvailableCocktails: $request->boolean('guests_see_only_available_cocktails'),
+        );
+
+        Cache::forget('ba:bar:' . $bar->id);
+
+        return new Response(status: 204);
+    }
+
     #[OAT\Put(path: '/bars/{id}/party-mode/pin', tags: ['Bars'], operationId: 'updatePartyModePin', description: 'Set or change the PIN that is needed to leave party mode. Only available to the bar owner and admins.', summary: 'Update party mode PIN', parameters: [
         new BAO\Parameters\DatabaseIdParameter(),
     ], requestBody: new OAT\RequestBody(

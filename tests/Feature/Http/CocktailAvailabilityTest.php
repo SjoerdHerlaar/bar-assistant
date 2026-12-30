@@ -115,6 +115,39 @@ class CocktailAvailabilityTest extends TestCase
         $this->assertAvailable([]);
     }
 
+    public function test_guests_only_see_available_cocktails_when_the_bar_wants_that(): void
+    {
+        $gin = $this->createIngredient(stockMl: 40);
+        $this->createCocktail('Gin sour', [[$gin, 30, 'ml']]);
+        $this->createCocktail('Large gin sour', [[$gin, 60, 'ml']]);
+        $this->bar->is_public = true;
+        $this->bar->save();
+
+        $this->assertForGuests(['Gin sour', 'Large gin sour'], onlyAvailable: false);
+
+        $this->putJson("/api/bars/{$this->bar->id}/party-mode/settings", ['guests_see_only_available_cocktails' => true])->assertNoContent();
+        $this->assertForGuests(['Gin sour'], onlyAvailable: true);
+
+        // The list is cached, but a change in the stock is visible right away
+        BarIngredientStock::where('ingredient_id', $gin->id)->update(['open_volume_ml' => 0]);
+        $this->assertForGuests([], onlyAvailable: true);
+        BarIngredientStock::where('ingredient_id', $gin->id)->update(['open_volume_ml' => 700]);
+        $this->assertForGuests(['Gin sour', 'Large gin sour'], onlyAvailable: true);
+    }
+
+    /**
+     * @param string[] $names
+     */
+    private function assertForGuests(array $names, bool $onlyAvailable): void
+    {
+        $response = $this->getJson("/api/public/bars/{$this->bar->id}/cocktails?sort=name")
+            ->assertOk()
+            ->assertJsonPath('meta.only_available_cocktails', $onlyAvailable)
+            ->assertJsonPath('meta.total', count($names));
+
+        $this->assertSame($names, $response->json('data.*.name'));
+    }
+
     /**
      * @param string[] $names
      */
