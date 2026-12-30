@@ -8,13 +8,17 @@ use Tests\TestCase;
 use RuntimeException;
 use Kami\Cocktail\Models\Bar;
 use Kami\Cocktail\Models\User;
+use Kami\Cocktail\Models\Cocktail;
+use Illuminate\Testing\TestResponse;
 use Kami\Cocktail\Models\Ingredient;
 use Illuminate\Database\QueryException;
 use Kami\Cocktail\Models\BarIngredient;
 use Kami\Cocktail\Models\BarIngredientStock;
+use Kami\Cocktail\Models\CocktailIngredient;
 use Kami\Cocktail\Models\Enums\UserRoleEnum;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Kami\Cocktail\Models\CocktailIngredientSubstitute;
 use BarAssistant\Domain\Stock\BarcodeProductRepository;
 use Illuminate\Database\UniqueConstraintViolationException;
 
@@ -290,6 +294,165 @@ class StockControllerTest extends TestCase
             ->assertNotFound();
 
         $this->assertDatabaseCount('bar_ingredients', 0);
+    }
+
+    public function test_make_cocktail_takes_the_recipe_from_the_stock(): void
+    {
+        [$gin, $soda, $mint, $rum] = [$this->addToInventory($this->bar), $this->addToInventory($this->bar), $this->addToInventory($this->bar), $this->addToInventory($this->bar)];
+        array_map(fn (Ingredient $ingredient) => $this->addStock($this->bar, $ingredient), [$gin, $soda, $mint, $rum]);
+        $cocktail = Cocktail::factory()->for($this->bar)->create();
+        $this->addToRecipe($cocktail, $gin, 2, 'cl', amountMax: 4);
+        $this->addToRecipe($cocktail, $soda, 1, 'to top');
+        $this->addToRecipe($cocktail, $mint, 8, 'leaves');
+        $this->addToRecipe($cocktail, $rum, 30, 'ml');
+
+        // Rum is left out
+        $this->makeCocktail($cocktail, [[$gin, $gin], [$soda, $soda], [$mint, $mint]], scale: 2)->assertNoContent();
+
+        $this->assertStock($gin, 210.5, 2);
+        $this->assertStock($soda, 130.5, 2);
+        $this->assertStock($mint, 250.5, 2);
+        $this->assertStock($rum, 250.5, 2);
+    }
+
+    public function test_make_cocktail_opens_the_next_bottle(): void
+    {
+        $gin = $this->addToInventory($this->bar);
+        $this->addStock($this->bar, $gin);
+        $cocktail = Cocktail::factory()->for($this->bar)->create();
+        $this->addToRecipe($cocktail, $gin, 260, 'ml');
+
+        $this->makeCocktail($cocktail, [[$gin, $gin]])->assertNoContent();
+
+        $this->assertStock($gin, 690.5, 1);
+    }
+
+    public function test_make_cocktail_uses_a_variant_or_substitute_of_the_given_size(): void
+    {
+        [$londonDry, $lime] = [$this->addToInventory($this->bar), $this->addToInventory($this->bar)];
+        [$gin, $lemon] = Ingredient::factory()->for($this->bar)->count(2)->create()->all();
+        $this->addStock($this->bar, $londonDry, bottleSizeMl: 700);
+        $this->addStock($this->bar, $londonDry, bottleSizeMl: 1000);
+        $this->addStock($this->bar, $lime);
+        $cocktail = Cocktail::factory()->for($this->bar)->create();
+        $this->addToRecipe($cocktail, $gin, 60, 'ml');
+        CocktailIngredientSubstitute::factory()->create([
+            'cocktail_ingredient_id' => $this->addToRecipe($cocktail, $lemon, 30, 'ml')->id,
+            'ingredient_id' => $lime->id,
+            'amount' => 20,
+            'units' => 'ml',
+        ]);
+
+        $this->makeCocktail($cocktail, [[$gin, $londonDry, 1000], [$lemon, $lime]])->assertNoContent();
+
+        $this->assertStock($londonDry, 250.5, 2, bottleSizeMl: 700);
+        $this->assertStock($londonDry, 190.5, 2, bottleSizeMl: 1000);
+        $this->assertStock($lime, 230.5, 2);
+    }
+
+    public function test_make_cocktail_changes_nothing_when_a_bottle_is_not_in_stock(): void
+    {
+        [$gin, $lime] = [$this->addToInventory($this->bar), $this->addToInventory($this->bar)];
+        $this->addStock($this->bar, $gin);
+        $cocktail = Cocktail::factory()->for($this->bar)->create();
+        $this->addToRecipe($cocktail, $gin, 60, 'ml');
+        $this->addToRecipe($cocktail, $lime, 30, 'ml');
+
+        $this->makeCocktail($cocktail, [[$gin, $gin], [$lime, $lime]])->assertNotFound();
+
+        $this->assertStock($gin, 250.5, 2);
+    }
+
+    public function test_make_cocktail_needs_a_recipe_of_this_bar_with_the_ingredient(): void
+    {
+        $gin = $this->addToInventory($this->bar);
+        $this->addStock($this->bar, $gin);
+        $otherBarCocktail = Cocktail::factory()->for(Bar::factory())->create();
+        $this->addToRecipe($otherBarCocktail, $gin, 60, 'ml');
+
+        $this->makeCocktail($otherBarCocktail, [[$gin, $gin]])->assertNotFound();
+        $this->makeCocktail(Cocktail::factory()->for($this->bar)->create(), [[$gin, $gin]])->assertNotFound();
+
+        $this->assertStock($gin, 250.5, 2);
+    }
+
+    public function test_make_cocktail_rejects_invalid_input(): void
+    {
+        $gin = $this->addToInventory($this->bar);
+        $this->addStock($this->bar, $gin);
+        $cocktail = Cocktail::factory()->for($this->bar)->create();
+        $this->addToRecipe($cocktail, $gin, 60, 'ml');
+
+        $this->makeCocktail($cocktail, [])->assertJsonValidationErrors('ingredients');
+        $this->makeCocktail($cocktail, [[$gin, $gin]], scale: 0)->assertJsonValidationErrors('scale');
+        $this->makeCocktail($cocktail, [[$gin, $gin], [$gin, $gin]])->assertJsonValidationErrors('ingredients.0.recipe_ingredient_id');
+
+        $this->assertStock($gin, 250.5, 2);
+    }
+
+    public function test_members_can_make_a_cocktail_but_guests_cannot(): void
+    {
+        $gin = $this->addToInventory($this->bar);
+        $this->addStock($this->bar, $gin);
+        $cocktail = Cocktail::factory()->for($this->bar)->create();
+        $this->addToRecipe($cocktail, $gin, 60, 'ml');
+        [$general, $guest, $outsider] = User::factory()->count(3)->create()->all();
+        $general->joinBarAs($this->bar, UserRoleEnum::General);
+        $guest->joinBarAs($this->bar, UserRoleEnum::Guest);
+
+        $this->actingAs($guest);
+        $this->makeCocktail($cocktail, [[$gin, $gin]])->assertForbidden();
+        $this->actingAs($outsider);
+        $this->makeCocktail($cocktail, [[$gin, $gin]])->assertForbidden();
+        $this->actingAs($general);
+        $this->makeCocktail($cocktail, [[$gin, $gin]])->assertNoContent();
+
+        $this->assertStock($gin, 190.5, 2);
+    }
+
+    public function test_make_cocktail_is_not_found_when_stock_tracking_is_off(): void
+    {
+        $gin = $this->addToInventory($this->bar);
+        $this->addStock($this->bar, $gin);
+        $cocktail = Cocktail::factory()->for($this->bar)->create();
+        $this->addToRecipe($cocktail, $gin, 60, 'ml');
+        $this->bar->settings = [];
+        $this->bar->save();
+
+        $this->makeCocktail($cocktail, [[$gin, $gin]])->assertNotFound();
+
+        $this->assertStock($gin, 250.5, 2);
+    }
+
+    /**
+     * @param array<array{0: Ingredient, 1: Ingredient, 2?: int}> $used Ingredient in the recipe, the one used for it and its bottle size
+     */
+    private function makeCocktail(Cocktail $cocktail, array $used, float $scale = 1): TestResponse
+    {
+        return $this->postJson("/api/bars/{$this->bar->id}/stock/cocktails", [
+            'cocktail_id' => $cocktail->id,
+            'scale' => $scale,
+            'ingredients' => array_map(static fn (array $bottle) => [
+                'recipe_ingredient_id' => $bottle[0]->id,
+                'ingredient_id' => $bottle[1]->id,
+                'bottle_size_ml' => $bottle[2] ?? 700,
+            ], $used),
+        ]);
+    }
+
+    private function addToRecipe(Cocktail $cocktail, Ingredient $ingredient, float $amount, string $units, ?float $amountMax = null): CocktailIngredient
+    {
+        return CocktailIngredient::factory()->for($cocktail)->for($ingredient)->create(['amount' => $amount, 'amount_max' => $amountMax, 'units' => $units]);
+    }
+
+    private function assertStock(Ingredient $ingredient, float $openVolumeMl, int $sealedCount, float $bottleSizeMl = 700): void
+    {
+        $this->assertDatabaseHas('bar_ingredient_stock', [
+            'ingredient_id' => $ingredient->id,
+            'bottle_size_ml' => $bottleSizeMl,
+            'open_volume_ml' => $openVolumeMl,
+            'sealed_count' => $sealedCount,
+        ]);
     }
 
     private function addToInventory(Bar $bar): Ingredient

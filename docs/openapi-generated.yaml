@@ -9919,6 +9919,96 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ValidationError'
+  '/bars/{id}/stock/cocktails':
+    post:
+      tags:
+        - 'Bar inventory'
+      summary: 'Make a cocktail'
+      description: 'Take the ingredients of a cocktail from the bar stock. Amounts come from the recipe, and a sealed bottle is opened when the open one runs out. Ingredients that are left out are not changed, and neither are amounts without a volume, like leaves. Not available to guests.'
+      operationId: makeCocktail
+      parameters:
+        -
+          name: id
+          in: path
+          description: 'Database id of a resource'
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              required:
+                - cocktail_id
+                - ingredients
+              properties:
+                cocktail_id:
+                  type: integer
+                  example: 1
+                scale:
+                  description: 'Multiplies all amounts of the recipe'
+                  type: number
+                  format: float
+                  default: 1
+                  example: 1
+                ingredients:
+                  description: 'The bottle used for each ingredient of the recipe'
+                  type: array
+                  items: { required: [recipe_ingredient_id, ingredient_id, bottle_size_ml], properties: { recipe_ingredient_id: { description: 'The ingredient as written in the recipe', type: integer, example: 1 }, ingredient_id: { description: 'The ingredient that was used for it: the same one, a variant or a substitute', type: integer, example: 2 }, bottle_size_ml: { type: number, format: float, example: 700 } }, type: object }
+              type: object
+      responses:
+        '204':
+          description: 'Successful response'
+        '403':
+          description: 'You are not authorized for this action.'
+          headers:
+            x-ratelimit-limit:
+              description: 'Max number of attempts.'
+              schema:
+                type: integer
+            x-ratelimit-remaining:
+              description: 'Remaining number of attempts.'
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                properties:
+                  data: { $ref: '#/components/schemas/APIError' }
+                type: object
+        '404':
+          description: 'Resource record not found.'
+          headers:
+            x-ratelimit-limit:
+              description: 'Max number of attempts.'
+              schema:
+                type: integer
+            x-ratelimit-remaining:
+              description: 'Remaining number of attempts.'
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                properties:
+                  data: { $ref: '#/components/schemas/APIError' }
+                type: object
+        '422':
+          description: 'Request validation failed.'
+          headers:
+            x-ratelimit-limit:
+              description: 'Max number of attempts.'
+              schema:
+                type: integer
+            x-ratelimit-remaining:
+              description: 'Remaining number of attempts.'
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationError'
   '/bars/{id}/stock-settings':
     put:
       tags:

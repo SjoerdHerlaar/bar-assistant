@@ -274,6 +274,7 @@ Route::middleware($apiMiddleware)->group(function () {
         Route::get('/{id}/barcodes/{barcode}', [BarcodeProductController::class, 'show'])->name('bars.barcodes.show')->middleware(['ability:bars.read']);
         Route::get('/{id}/stock', [StockController::class, 'index'])->name('bars.stock.index')->middleware(['ability:bars.read']);
         Route::post('/{id}/stock/bottles', [StockController::class, 'addBottles'])->name('bars.stock.add-bottles')->middleware(['ability:bars.write']);
+        Route::post('/{id}/stock/cocktails', [StockController::class, 'makeCocktail'])->name('bars.stock.make-cocktail')->middleware(['ability:bars.write']);
         Route::put('/{id}/stock-settings', [StockSettingsController::class, 'update'])->name('bars.stock-settings.update')->middleware(['ability:bars.write']);
 
         Route::prefix('/{id}/inventory')->middleware(['ability:*'])->group(function () {
