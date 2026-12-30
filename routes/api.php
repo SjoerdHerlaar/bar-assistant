@@ -26,6 +26,7 @@ use Kami\Cocktail\Http\Controllers\CocktailController;
 use Kami\Cocktail\Http\Controllers\GenerateController;
 use Kami\Cocktail\Http\Controllers\UtensilsController;
 use Laravel\Paddle\Http\Controllers\WebhookController;
+use Kami\Cocktail\Http\Controllers\ScaleUnitController;
 use Kami\Cocktail\Http\Controllers\CalculatorController;
 use Kami\Cocktail\Http\Controllers\CollectionController;
 use Kami\Cocktail\Http\Controllers\IngredientController;
@@ -276,6 +277,9 @@ Route::middleware($apiMiddleware)->group(function () {
         Route::post('/{id}/stock/bottles', [StockController::class, 'addBottles'])->name('bars.stock.add-bottles')->middleware(['ability:bars.write']);
         Route::post('/{id}/stock/cocktails', [StockController::class, 'makeCocktail'])->name('bars.stock.make-cocktail')->middleware(['ability:bars.write']);
         Route::post('/{id}/stock/changes/{changeId}/undo', [StockController::class, 'undo'])->name('bars.stock.undo')->middleware(['ability:bars.write']);
+        Route::get('/{id}/scale-unit', [ScaleUnitController::class, 'show'])->name('bars.scale-unit.show')->middleware(['ability:bars.read']);
+        Route::post('/{id}/scale-unit/heartbeat', [ScaleUnitController::class, 'heartbeat'])->name('bars.scale-unit.heartbeat')->middleware(['ability:stock.write']);
+        Route::post('/{id}/scale-unit/readings', [ScaleUnitController::class, 'reading'])->name('bars.scale-unit.reading')->middleware(['ability:stock.write']);
         Route::put('/{id}/stock-settings', [StockSettingsController::class, 'update'])->name('bars.stock-settings.update')->middleware(['ability:bars.write']);
 
         Route::prefix('/{id}/inventory')->middleware(['ability:*'])->group(function () {

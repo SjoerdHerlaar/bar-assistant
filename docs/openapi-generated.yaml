@@ -9187,6 +9187,213 @@ paths:
                   data: { type: array, items: { $ref: '#/components/schemas/SSOProvider' } }
                 type: object
       security: []
+  '/bars/{id}/scale-unit':
+    get:
+      tags:
+        - 'Scale unit'
+      summary: 'Show scale unit'
+      description: 'When the scale unit of the bar was last heard from, and its last reading. Only available to the bar owner and admins. Returns 404 when the bar does not track stock.'
+      operationId: showScaleUnit
+      parameters:
+        -
+          name: id
+          in: path
+          description: 'Database id of a resource'
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: 'Successful response'
+          headers:
+            x-ratelimit-limit:
+              description: 'Max number of attempts.'
+              schema:
+                type: integer
+            x-ratelimit-remaining:
+              description: 'Remaining number of attempts.'
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                required:
+                  - data
+                properties:
+                  data: { $ref: '#/components/schemas/ScaleUnit' }
+                type: object
+        '403':
+          description: 'You are not authorized for this action.'
+          headers:
+            x-ratelimit-limit:
+              description: 'Max number of attempts.'
+              schema:
+                type: integer
+            x-ratelimit-remaining:
+              description: 'Remaining number of attempts.'
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                properties:
+                  data: { $ref: '#/components/schemas/APIError' }
+                type: object
+        '404':
+          description: 'Resource record not found.'
+          headers:
+            x-ratelimit-limit:
+              description: 'Max number of attempts.'
+              schema:
+                type: integer
+            x-ratelimit-remaining:
+              description: 'Remaining number of attempts.'
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                properties:
+                  data: { $ref: '#/components/schemas/APIError' }
+                type: object
+  '/bars/{id}/scale-unit/heartbeat':
+    post:
+      tags:
+        - 'Scale unit'
+      summary: 'Send heartbeat'
+      description: 'Sent by the scale unit every 30 seconds, to show that it is online. Needs a token with the `stock.write` ability of the bar owner or an admin.'
+      operationId: sendScaleUnitHeartbeat
+      parameters:
+        -
+          name: id
+          in: path
+          description: 'Database id of a resource'
+          required: true
+          schema:
+            type: integer
+      responses:
+        '204':
+          description: 'Successful response'
+        '403':
+          description: 'You are not authorized for this action.'
+          headers:
+            x-ratelimit-limit:
+              description: 'Max number of attempts.'
+              schema:
+                type: integer
+            x-ratelimit-remaining:
+              description: 'Remaining number of attempts.'
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                properties:
+                  data: { $ref: '#/components/schemas/APIError' }
+                type: object
+        '404':
+          description: 'Resource record not found.'
+          headers:
+            x-ratelimit-limit:
+              description: 'Max number of attempts.'
+              schema:
+                type: integer
+            x-ratelimit-remaining:
+              description: 'Remaining number of attempts.'
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                properties:
+                  data: { $ref: '#/components/schemas/APIError' }
+                type: object
+  '/bars/{id}/scale-unit/readings':
+    post:
+      tags:
+        - 'Scale unit'
+      summary: 'Send reading'
+      description: 'Sent by the scale unit after a bottle was scanned and weighed. Does not change the stock yet. Needs a token with the `stock.write` ability of the bar owner or an admin.'
+      operationId: sendScaleUnitReading
+      parameters:
+        -
+          name: id
+          in: path
+          description: 'Database id of a resource'
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              required:
+                - barcode
+                - weight_g
+              properties:
+                barcode:
+                  description: 'EAN-8, EAN-13 or UPC-A code'
+                  type: string
+                  example: '4006381333931'
+                weight_g:
+                  description: 'Weight of the bottle with its contents'
+                  type: number
+                  format: float
+                  example: 1165.5
+              type: object
+      responses:
+        '204':
+          description: 'Successful response'
+        '403':
+          description: 'You are not authorized for this action.'
+          headers:
+            x-ratelimit-limit:
+              description: 'Max number of attempts.'
+              schema:
+                type: integer
+            x-ratelimit-remaining:
+              description: 'Remaining number of attempts.'
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                properties:
+                  data: { $ref: '#/components/schemas/APIError' }
+                type: object
+        '404':
+          description: 'Resource record not found.'
+          headers:
+            x-ratelimit-limit:
+              description: 'Max number of attempts.'
+              schema:
+                type: integer
+            x-ratelimit-remaining:
+              description: 'Remaining number of attempts.'
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                properties:
+                  data: { $ref: '#/components/schemas/APIError' }
+                type: object
+        '422':
+          description: 'Request validation failed.'
+          headers:
+            x-ratelimit-limit:
+              description: 'Max number of attempts.'
+              schema:
+                type: integer
+            x-ratelimit-remaining:
+              description: 'Remaining number of attempts.'
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationError'
   /server/version:
     get:
       tags:
@@ -13331,6 +13538,43 @@ components:
           type: boolean
           example: true
       type: object
+    ScaleUnit:
+      description: 'State of the scale unit of a bar'
+      required:
+        - is_online
+        - last_seen_at
+        - last_reading
+      properties:
+        is_online:
+          description: 'Whether the unit was heard from in the last 90 seconds'
+          type: boolean
+          example: true
+        last_seen_at:
+          description: 'Empty when the bar never heard from a unit'
+          type:
+            - string
+            - 'null'
+          format: date-time
+        last_reading:
+          required:
+            - barcode
+            - weight_g
+            - received_at
+          properties:
+            barcode:
+              type: string
+              example: '4006381333931'
+            weight_g:
+              type: number
+              format: float
+              example: 1165.5
+            received_at:
+              type: string
+              format: date-time
+          type:
+            - object
+            - 'null'
+      type: object
     ShelfPhotoResultResource:
       description: 'Result of identifying bottles on an uploaded shelf photo'
       required:
@@ -13688,6 +13932,7 @@ components:
         - ingredients.write
         - bars.read
         - bars.write
+        - stock.write
         - menu.read
         - menu.write
     BarStatusEnum:
@@ -14790,6 +15035,9 @@ tags:
   -
     name: Reviews
     description: Reviews
+  -
+    name: 'Scale unit'
+    description: 'Scale unit'
   -
     name: Server
     description: Server
