@@ -96,6 +96,27 @@ final readonly class IngredientStock
         );
     }
 
+    /**
+     * Add what is left in an open bottle to the open bottle that is already there. There is only
+     * one open bottle in the stock, so together they can become a full one and a new open one.
+     */
+    public function addOpenBottle(float $volumeMl): self
+    {
+        if ($volumeMl < 0 || $volumeMl > $this->bottleSizeMl) {
+            throw new InvalidArgumentException('Open volume must fit in the bottle');
+        }
+
+        $openVolumeMl = round($this->openVolumeMl + $volumeMl, 2);
+        $hasFullBottle = $openVolumeMl > $this->bottleSizeMl;
+
+        return self::create(
+            ingredientId: $this->ingredientId,
+            bottleSizeMl: $this->bottleSizeMl,
+            openVolumeMl: $hasFullBottle ? round($openVolumeMl - $this->bottleSizeMl, 2) : $openVolumeMl,
+            sealedCount: $this->sealedCount + ($hasFullBottle ? 1 : 0),
+        );
+    }
+
     public function equals(self $other): bool
     {
         return $this->ingredientId->equals($other->ingredientId)

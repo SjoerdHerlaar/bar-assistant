@@ -125,7 +125,7 @@ class CocktailAvailabilityTest extends TestCase
 
         $this->assertForGuests(['Gin sour', 'Large gin sour'], onlyAvailable: false);
 
-        $this->putJson("/api/bars/{$this->bar->id}/party-mode/settings", ['guests_see_only_available_cocktails' => true])->assertNoContent();
+        $this->putJson("/api/bars/{$this->bar->id}/party-mode/settings", ['guests_see_only_available_cocktails' => true, 'members_can_add_bottles' => false])->assertNoContent();
         $this->assertForGuests(['Gin sour'], onlyAvailable: true);
 
         // The list is cached, but a change in the stock is visible right away

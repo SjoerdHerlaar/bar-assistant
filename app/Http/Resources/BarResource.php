@@ -83,6 +83,7 @@ class BarResource extends JsonResource
         $settings['keep_full_stock_history'] ??= false;
         $settings['low_stock_threshold_ml'] ??= null;
         $settings['guests_see_only_available_cocktails'] ??= false;
+        $settings['members_can_add_bottles'] ??= false;
         // The hash of the PIN never leaves the server
         $settings['party_mode_pin_set'] = isset($settings[EloquentPartyModePinRepository::PIN_HASH_KEY]);
         unset($settings[EloquentPartyModePinRepository::PIN_HASH_KEY]);

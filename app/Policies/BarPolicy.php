@@ -7,6 +7,7 @@ namespace Kami\Cocktail\Policies;
 use Kami\Cocktail\Models\Bar;
 use Kami\Cocktail\Models\User;
 use Illuminate\Auth\Access\HandlesAuthorization;
+use Kami\Cocktail\Infrastructure\EloquentPartyModeSettingsRepository;
 
 class BarPolicy
 {
@@ -73,6 +74,12 @@ class BarPolicy
     public function access(User $user, Bar $bar): bool
     {
         return $user->hasBarMembership($bar->id) && $bar->isAccessible();
+    }
+
+    public function addBottles(User $user, Bar $bar): bool
+    {
+        return $this->manageShelf($user, $bar)
+            || ($user->isBarGeneral($bar->id) && ($bar->settings[EloquentPartyModeSettingsRepository::MEMBERS_CAN_ADD_BOTTLES_KEY] ?? false) === true);
     }
 
     public function manageShelf(User $user, Bar $bar): bool

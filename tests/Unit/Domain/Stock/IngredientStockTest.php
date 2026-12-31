@@ -97,6 +97,35 @@ final class IngredientStockTest extends TestCase
         self::stock(open: 250, sealed: 1)->addBottles(0);
     }
 
+    #[DataProvider('openBottles')]
+    public function test_add_open_bottle(IngredientStock $stock, float $volume, float $expectedOpen, int $expectedSealed): void
+    {
+        $result = $stock->addOpenBottle($volume);
+
+        $this->assertSame($expectedOpen, $result->openVolumeMl);
+        $this->assertSame($expectedSealed, $result->sealedCount);
+        $this->assertSame($stock->getTotalMl() + $volume, $result->getTotalMl());
+    }
+
+    /**
+     * @return array<string, array{IngredientStock, float, float, int}>
+     */
+    public static function openBottles(): array
+    {
+        return [
+            'first bottle' => [self::stock(open: 0, sealed: 0), 350, 350.0, 0],
+            'two halves are one full bottle' => [self::stock(open: 350, sealed: 0), 350, 700.0, 0],
+            'more than one full bottle' => [self::stock(open: 500, sealed: 1), 350, 150.0, 2],
+        ];
+    }
+
+    public function test_an_open_bottle_cannot_have_more_than_its_size(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        self::stock(open: 0, sealed: 0)->addOpenBottle(701);
+    }
+
     #[DataProvider('invalidValues')]
     public function test_invalid_values_are_rejected(float $bottleSize, float $open, int $sealed): void
     {

@@ -22,8 +22,9 @@ class PartyModeController extends Controller
     ], requestBody: new OAT\RequestBody(
         required: true,
         content: [
-            new OAT\JsonContent(type: 'object', required: ['guests_see_only_available_cocktails'], properties: [
+            new OAT\JsonContent(type: 'object', required: ['guests_see_only_available_cocktails', 'members_can_add_bottles'], properties: [
                 new OAT\Property(property: 'guests_see_only_available_cocktails', type: 'boolean', example: true, description: 'Leave cocktails that can not be made with the current stock out of the public list'),
+                new OAT\Property(property: 'members_can_add_bottles', type: 'boolean', example: true, description: 'Let general members add bottles and undo that, so the touchscreen does not need an admin account'),
             ]),
         ]
     ))]
@@ -41,6 +42,7 @@ class PartyModeController extends Controller
         $partyModeSettingsService->updateSettings(
             barId: $bar->id,
             guestsSeeOnlyAvailableCocktails: $request->boolean('guests_see_only_available_cocktails'),
+            membersCanAddBottles: $request->boolean('members_can_add_bottles'),
         );
 
         Cache::forget('ba:bar:' . $bar->id);

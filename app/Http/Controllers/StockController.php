@@ -46,7 +46,7 @@ class StockController extends Controller
         }
     }
 
-    #[OAT\Post(path: '/bars/{id}/stock/bottles', tags: ['Bar inventory'], operationId: 'addBottles', summary: 'Add bottles', description: 'Add bottles of one size to the bar stock. Also puts the ingredient on the bar inventory and links the barcode to it. Only available to the bar owner and admins.', parameters: [
+    #[OAT\Post(path: '/bars/{id}/stock/bottles', tags: ['Bar inventory'], operationId: 'addBottles', summary: 'Add bottles', description: 'Add bottles of one size to the bar stock. Also puts the ingredient on the bar inventory and links the barcode to it. Only available to the bar owner and admins, and to general members when the bar allows it in the party mode settings.', parameters: [
         new BAO\Parameters\DatabaseIdParameter(),
     ], requestBody: new OAT\RequestBody(
         required: true,
@@ -56,6 +56,7 @@ class StockController extends Controller
                 new OAT\Property(property: 'bottle_size_ml', type: 'number', format: 'float', example: 700, description: 'Volume of one full bottle'),
                 new OAT\Property(property: 'count', type: 'integer', example: 1, minimum: 1, description: 'Number of bottles, including the open one if `open_volume_ml` is given'),
                 new OAT\Property(property: 'open_volume_ml', type: 'number', format: 'float', nullable: true, example: 250, description: 'What is left in the open bottle. Replaces the current level. Leave out when all bottles are full.'),
+                new OAT\Property(property: 'keep_open_bottle', type: 'boolean', default: false, example: true, description: 'Add `open_volume_ml` to the open bottle that is already there, instead of replacing its level'),
                 new OAT\Property(property: 'barcode', type: 'string', nullable: true, example: '4006381333931', description: 'EAN-8, EAN-13 or UPC-A code'),
             ]),
         ]
@@ -69,7 +70,7 @@ class StockController extends Controller
     public function addBottles(AddBottlesRequest $request, StockService $stockService, int $id): JsonResource
     {
         $bar = Bar::findOrFail($id);
-        if ($request->user()->cannot('manageShelf', $bar)) {
+        if ($request->user()->cannot('addBottles', $bar)) {
             abort(403);
         }
 
@@ -85,6 +86,7 @@ class StockController extends Controller
                 count: $request->integer('count'),
                 openVolumeMl: $request->filled('open_volume_ml') ? $request->float('open_volume_ml') : null,
                 barcode: $request->input('barcode'),
+                keepsOpenBottle: $request->boolean('keep_open_bottle'),
             ));
         } catch (EntityNotFoundException) {
             abort(404);
@@ -140,7 +142,7 @@ class StockController extends Controller
         return new StockChangeResource($change);
     }
 
-    #[OAT\Post(path: '/bars/{id}/stock/changes/{changeId}/undo', tags: ['Bar inventory'], operationId: 'undoStockChange', summary: 'Undo stock change', description: 'Put the stock back to what it was before the last change. Only the last change can be undone. Members can undo a cocktail, other changes are only for the bar owner and admins. Not available to guests.', parameters: [
+    #[OAT\Post(path: '/bars/{id}/stock/changes/{changeId}/undo', tags: ['Bar inventory'], operationId: 'undoStockChange', summary: 'Undo stock change', description: 'Put the stock back to what it was before the last change. Only the last change can be undone. Members can undo a cocktail. Added bottles can be undone by everyone who can add them, other changes only by the bar owner and admins. Not available to guests.', parameters: [
         new BAO\Parameters\DatabaseIdParameter(),
         new OAT\Parameter(name: 'changeId', in: 'path', required: true, description: 'Id of the last stock change', schema: new OAT\Schema(type: 'string')),
     ])]
@@ -157,7 +159,12 @@ class StockController extends Controller
 
         try {
             $lastChange = $stockService->findLastChange($bar->id);
-            if ($lastChange?->id === $changeId && $lastChange->source !== 'cocktail' && $request->user()->cannot('manageShelf', $bar)) {
+            $ability = match ($lastChange?->source) {
+                'cocktail' => 'show',
+                'add_bottle' => 'addBottles',
+                default => 'manageShelf',
+            };
+            if ($lastChange?->id === $changeId && $request->user()->cannot($ability, $bar)) {
                 abort(403);
             }
 
