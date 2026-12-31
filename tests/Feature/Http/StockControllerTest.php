@@ -412,6 +412,34 @@ class StockControllerTest extends TestCase
         $this->assertStock($gin, 20, 0, bottleSizeMl: 700);
     }
 
+    public function test_make_cocktail_can_require_enough_stock(): void
+    {
+        [$rum, $gin] = [$this->addToInventory($this->bar), $this->addToInventory($this->bar)];
+        $this->addStock($this->bar, $rum);
+        $this->addStock($this->bar, $gin, bottleSizeMl: 700);
+        $this->addStock($this->bar, $gin, bottleSizeMl: 1000);
+        BarIngredientStock::where('ingredient_id', $gin->id)->update(['open_volume_ml' => 30, 'sealed_count' => 0]);
+        $cocktail = Cocktail::factory()->for($this->bar)->create();
+        $this->addToRecipe($cocktail, $rum, 30, 'ml');
+        $this->addToRecipe($cocktail, $gin, 30, 'ml');
+        $used = [[$rum, $rum], [$gin, $gin]];
+
+        // Three drinks need 90 ml, and there is 60 ml in two bottles
+        $this->makeCocktail($cocktail, $used, scale: 3, requireEnoughStock: true)->assertConflict();
+        $this->assertStock($rum, 250.5, 2);
+        $this->assertStock($gin, 30, 0);
+        $this->assertStock($gin, 30, 0, bottleSizeMl: 1000);
+        $this->assertDatabaseCount('stock_movements', 0);
+
+        $this->makeCocktail($cocktail, $used, scale: 2, requireEnoughStock: true)->assertOk();
+        $this->assertStock($rum, 190.5, 2);
+        $this->assertStock($gin, 0, 0);
+        $this->assertStock($gin, 0, 0, bottleSizeMl: 1000);
+
+        $this->makeCocktail($cocktail, $used)->assertOk();
+        $this->assertStock($gin, 0, 0);
+    }
+
     public function test_make_cocktail_changes_nothing_when_a_bottle_is_not_in_stock(): void
     {
         [$gin, $lime] = [$this->addToInventory($this->bar), $this->addToInventory($this->bar)];
@@ -788,11 +816,12 @@ class StockControllerTest extends TestCase
     /**
      * @param array<array{0: Ingredient, 1: Ingredient, 2?: int}> $used Ingredient in the recipe, the one used for it and its bottle size
      */
-    private function makeCocktail(Cocktail $cocktail, array $used, float $scale = 1): TestResponse
+    private function makeCocktail(Cocktail $cocktail, array $used, float $scale = 1, bool $requireEnoughStock = false): TestResponse
     {
         return $this->postJson("/api/bars/{$this->bar->id}/stock/cocktails", [
             'cocktail_id' => $cocktail->id,
             'scale' => $scale,
+            'require_enough_stock' => $requireEnoughStock,
             'ingredients' => array_map(static fn (array $bottle) => [
                 'recipe_ingredient_id' => $bottle[0]->id,
                 'ingredient_id' => $bottle[1]->id,

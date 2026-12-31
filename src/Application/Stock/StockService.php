@@ -32,6 +32,7 @@ use BarAssistant\Application\Stock\DTO\BarcodeProductResult;
 use BarAssistant\Application\Stock\DTO\IngredientStockResult;
 use BarAssistant\Application\Exception\EntityNotFoundException;
 use BarAssistant\Application\Bar\DTO\BarInventoryStockChangeRequest;
+use BarAssistant\Application\Stock\Exception\NotEnoughStockException;
 
 final readonly class StockService
 {
@@ -133,7 +134,7 @@ final readonly class StockService
                     ?? throw new EntityNotFoundException('Bottle is not in stock');
 
                 $volumeMl = RecipeVolume::inMl(self::getAmount($recipeIngredient, $ingredientId));
-                $movements = [...$movements, ...$this->useVolume($barId, $stock, ($volumeMl ?? 0) * $request->scale)];
+                $movements = [...$movements, ...$this->useVolume($barId, $stock, ($volumeMl ?? 0) * $request->scale, $request->requiresEnoughStock)];
             }
 
             return $movements === []
@@ -202,7 +203,7 @@ final readonly class StockService
      *
      * @return StockMovement[]
      */
-    private function useVolume(BarId $barId, IngredientStock $chosenStock, float $volumeMl): array
+    private function useVolume(BarId $barId, IngredientStock $chosenStock, float $volumeMl, bool $requiresEnoughStock): array
     {
         $otherSizes = array_filter(
             $this->ingredientStockRepository->findByBarId($barId),
@@ -221,6 +222,11 @@ final readonly class StockService
             if ($volumeMl <= 0) {
                 break;
             }
+        }
+
+        // The transaction puts back what other ingredients already used
+        if ($requiresEnoughStock && $volumeMl > 0) {
+            throw new NotEnoughStockException('There is not enough stock');
         }
 
         return $movements;
