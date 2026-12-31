@@ -19,6 +19,7 @@ use Kami\Cocktail\Http\Requests\MakeCocktailRequest;
 use Kami\Cocktail\Http\Resources\StockChangeResource;
 use Kami\Cocktail\Http\Resources\IngredientStockResource;
 use BarAssistant\Application\Exception\EntityNotFoundException;
+use BarAssistant\Application\Stock\Exception\NotEnoughStockException;
 use BarAssistant\Application\Stock\DTO\AddBottlesRequest as AddBottlesDTO;
 use BarAssistant\Application\Stock\DTO\MakeCocktailRequest as MakeCocktailDTO;
 
@@ -103,6 +104,7 @@ class StockController extends Controller
             new OAT\JsonContent(type: 'object', required: ['cocktail_id', 'ingredients'], properties: [
                 new OAT\Property(property: 'cocktail_id', type: 'integer', example: 1),
                 new OAT\Property(property: 'scale', type: 'number', format: 'float', example: 1, default: 1, description: 'Multiplies all amounts of the recipe'),
+                new OAT\Property(property: 'require_enough_stock', type: 'boolean', default: false, example: true, description: 'Change nothing and return 409 when there is too little, instead of leaving the stock empty'),
                 new OAT\Property(property: 'ingredients', type: 'array', description: 'The bottle used for each ingredient of the recipe', items: new OAT\Items(type: 'object', required: ['recipe_ingredient_id', 'ingredient_id', 'bottle_size_ml'], properties: [
                     new OAT\Property(property: 'recipe_ingredient_id', type: 'integer', example: 1, description: 'The ingredient as written in the recipe'),
                     new OAT\Property(property: 'ingredient_id', type: 'integer', example: 2, description: 'The ingredient that was used for it: the same one, a variant or a substitute'),
@@ -116,6 +118,7 @@ class StockController extends Controller
     ])]
     #[BAO\NotAuthorizedResponse]
     #[BAO\NotFoundResponse]
+    #[OAT\Response(response: 409, description: 'Not enough stock, only with `require_enough_stock`')]
     #[BAO\ValidationFailedResponse]
     public function makeCocktail(MakeCocktailRequest $request, StockService $stockService, int $id): JsonResource
     {
@@ -134,7 +137,10 @@ class StockController extends Controller
                     bottleSizeMl: (float) $used['bottle_size_ml'],
                 ), array_values($request->validated('ingredients'))),
                 scale: $request->float('scale', 1.0),
+                requiresEnoughStock: $request->boolean('require_enough_stock'),
             ));
+        } catch (NotEnoughStockException) {
+            abort(409, 'There is not enough stock for this cocktail.');
         } catch (EntityNotFoundException $e) {
             abort(404, $e->getMessage());
         }

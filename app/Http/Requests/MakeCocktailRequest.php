@@ -28,6 +28,7 @@ class MakeCocktailRequest extends FormRequest
         return [
             'cocktail_id' => 'required|integer',
             'scale' => 'numeric|gt:0|max:1000',
+            'require_enough_stock' => 'boolean',
             'ingredients' => 'required|array',
             'ingredients.*.recipe_ingredient_id' => 'required|integer|distinct',
             'ingredients.*.ingredient_id' => 'required|integer',
