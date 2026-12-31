@@ -18,6 +18,7 @@ use Illuminate\Http\Resources\Json\JsonResource;
 use Spatie\QueryBuilder\Exceptions\InvalidFilterQuery;
 use Kami\Cocktail\Http\Filters\PublicCocktailQueryFilter;
 use Kami\Cocktail\Http\Resources\Public\CocktailResource;
+use BarAssistant\Application\PartyMode\PartyModeSettingsService;
 
 class CocktailController extends Controller
 {
@@ -45,6 +46,7 @@ class CocktailController extends Controller
     ], security: [])]
     #[BAO\SuccessfulResponse(content: [
         new BAO\PaginateData(CocktailResource::class, [
+            new OAT\Property(property: 'only_available_cocktails', type: 'boolean', description: 'Whether cocktails that can not be made with the current stock are left out'),
             new OAT\Property(property: 'filters', type: 'object', required: ['collections', 'tags', 'glasses', 'methods'], properties: [
                 new OAT\Property(property: 'collections', type: 'array', required: ['id', 'name'], items: new OAT\Items(type: 'object', properties: [
                     new OAT\Property(property: 'id', type: 'integer'),
@@ -66,7 +68,7 @@ class CocktailController extends Controller
         ]),
     ])]
     #[BAO\NotFoundResponse]
-    public function index(Request $request, string $slugOrId): JsonResource
+    public function index(Request $request, PartyModeSettingsService $partyModeSettingsService, string $slugOrId): JsonResource
     {
         $bar = Bar::where('slug', $slugOrId)->orWhere('id', $slugOrId)->firstOrFail();
         if (!$bar->isPublic()) {
@@ -105,11 +107,17 @@ class CocktailController extends Controller
             ->orderBy('cocktail_methods.name')
             ->get();
 
-        $additionalData = ['meta' => ['filters' => ['collections' => $cocktailCollections, 'tags' => $cocktailTags, 'glasses' => $cocktailGlasses, 'methods' => $cocktailMethods]]];
+        $cocktailsForGuests = $partyModeSettingsService->findCocktailsForGuests($bar->id);
+
+        $additionalData = ['meta' => ['only_available_cocktails' => $cocktailsForGuests !== null, 'filters' => ['collections' => $cocktailCollections, 'tags' => $cocktailTags, 'glasses' => $cocktailGlasses, 'methods' => $cocktailMethods]]];
 
         $queryParams = $request->only(['filter', 'sort', 'page']);
         ksort($queryParams);
         $cacheKey = 'public_cocktails_index:' . $bar->id . ':' . sha1(http_build_query($queryParams));
+        if ($cocktailsForGuests !== null) {
+            // Part of the key, so that a change in the stock is visible right away
+            $cacheKey .= ':' . sha1(implode(',', $cocktailsForGuests));
+        }
 
         if (Cache::has($cacheKey)) {
             $cocktails = Cache::get($cacheKey);
@@ -121,6 +129,10 @@ class CocktailController extends Controller
             $cocktailsQuery = new PublicCocktailQueryFilter($bar);
         } catch (InvalidFilterQuery $e) {
             abort(400, $e->getMessage());
+        }
+
+        if ($cocktailsForGuests !== null) {
+            $cocktailsQuery->whereIn('cocktails.id', $cocktailsForGuests);
         }
 
         $cocktails = $cocktailsQuery->paginate(52);
