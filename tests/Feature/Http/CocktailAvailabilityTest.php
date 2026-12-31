@@ -115,6 +115,29 @@ class CocktailAvailabilityTest extends TestCase
         $this->assertAvailable([]);
     }
 
+    public function test_a_cocktail_shows_the_volume_that_making_it_takes(): void
+    {
+        $cocktail = $this->createCocktail('Mix', [
+            [$gin = $this->createIngredient(), 3, 'cl'],
+            [$this->createIngredient(), 1, 'topup'],
+            [$this->createIngredient(), 5, 'leaves'],
+        ]);
+        $line = $cocktail->ingredients()->where('ingredient_id', $gin->id)->firstOrFail();
+        foreach ([[20, 'ml'], [null, null]] as [$amount, $units]) {
+            $substitute = new CocktailIngredientSubstitute();
+            $substitute->cocktail_ingredient_id = $line->id;
+            $substitute->ingredient_id = $this->createIngredient()->id;
+            $substitute->amount = $amount;
+            $substitute->units = $units;
+            $substitute->save();
+        }
+
+        $ingredients = collect($this->getJson("/api/cocktails/{$cocktail->id}")->assertOk()->json('data.ingredients'));
+
+        $this->assertEquals(['cl' => 30, 'topup' => 60, 'leaves' => null], $ingredients->pluck('volume_ml', 'units')->all());
+        $this->assertEquals([20, null], array_column($ingredients->firstWhere('units', 'cl')['substitutes'], 'volume_ml'));
+    }
+
     public function test_guests_only_see_available_cocktails_when_the_bar_wants_that(): void
     {
         $gin = $this->createIngredient(stockMl: 40);

@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace Kami\Cocktail\Http\Resources;
 
 use OpenApi\Attributes as OAT;
+use BarAssistant\Domain\Common\Unit;
+use BarAssistant\Domain\Stock\RecipeVolume;
+use BarAssistant\Domain\Common\AmountWithUnits;
 use Illuminate\Http\Resources\Json\JsonResource;
 
 /**
@@ -25,6 +28,7 @@ use Illuminate\Http\Resources\Json\JsonResource;
         new OAT\Property(property: 'note', type: 'string', example: 'Additional notes', description: 'Additional notes about the ingredient', nullable: true),
         new OAT\Property(property: 'is_specified', type: 'boolean', example: false, description: 'Is the ingredient specified (ignores variants in matching)'),
         new OAT\Property(property: 'formatted', type: AmountFormats::class),
+        new OAT\Property(property: 'volume_ml', type: 'number', format: 'float', example: 30, description: 'Volume that making the cocktail takes from the stock, null for units without a volume, like leaves', nullable: true),
         new OAT\Property(property: 'in_bar_shelf', type: 'boolean', example: true, description: 'Is the ingredient in the bar shelf'),
         new OAT\Property(property: 'in_bar_shelf_as_substitute', type: 'boolean', example: true, description: 'Is the ingredient in the bar shelf as a substitute'),
         new OAT\Property(property: 'in_bar_shelf_as_complex_ingredient', type: 'boolean', example: true, description: 'Is the ingredient in the bar shelf as a complex ingredient'),
@@ -55,6 +59,7 @@ class CocktailIngredientResource extends JsonResource
             'note' => $this->note,
             'is_specified' => (bool) $this->is_specified,
             'formatted' => new AmountFormats($this->resource),
+            'volume_ml' => RecipeVolume::inMl(AmountWithUnits::from((float) $this->amount, Unit::from($this->units))),
             'in_bar_shelf' => $this->when(
                 $this->relationLoaded('ingredient'),
                 fn () => $this->ingredient->barHasInShelf()
