@@ -93,7 +93,7 @@ class StockController extends Controller
         return new StockChangeResource($change);
     }
 
-    #[OAT\Post(path: '/bars/{id}/stock/cocktails', tags: ['Bar inventory'], operationId: 'makeCocktail', summary: 'Make a cocktail', description: 'Take the ingredients of a cocktail from the bar stock. Amounts come from the recipe, and a sealed bottle is opened when the open one runs out. Ingredients that are left out are not changed, and neither are amounts without a volume, like leaves. Not available to guests.', parameters: [
+    #[OAT\Post(path: '/bars/{id}/stock/cocktails', tags: ['Bar inventory'], operationId: 'makeCocktail', summary: 'Make a cocktail', description: 'Take the ingredients of a cocktail from the bar stock. Amounts come from the recipe, and a sealed bottle is opened when the open one runs out. When the given bottle size is not enough, the rest comes from other sizes of the same ingredient. Ingredients that are left out are not changed, and neither are amounts without a volume, like leaves. Not available to guests.', parameters: [
         new BAO\Parameters\DatabaseIdParameter(),
     ], requestBody: new OAT\RequestBody(
         required: true,

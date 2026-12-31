@@ -353,6 +353,28 @@ class StockControllerTest extends TestCase
         $this->assertStock($lime, 230.5, 2);
     }
 
+    public function test_make_cocktail_takes_the_rest_from_another_size_and_undo_puts_it_back(): void
+    {
+        [$gin, $otherGin] = [$this->addToInventory($this->bar), $this->addToInventory($this->bar)];
+        $this->addStock($this->bar, $gin, bottleSizeMl: 700);
+        $this->addStock($this->bar, $gin, bottleSizeMl: 1000);
+        $this->addStock($this->bar, $otherGin);
+        BarIngredientStock::where('ingredient_id', $gin->id)->update(['open_volume_ml' => 20, 'sealed_count' => 0]);
+        $cocktail = Cocktail::factory()->for($this->bar)->create();
+        $this->addToRecipe($cocktail, $gin, 30, 'ml');
+
+        $changeId = $this->makeCocktail($cocktail, [[$gin, $gin, 1000]])->assertOk()->json('data.id');
+
+        $this->assertStock($gin, 0, 0, bottleSizeMl: 1000);
+        $this->assertStock($gin, 10, 0, bottleSizeMl: 700);
+        $this->assertStock($otherGin, 250.5, 2);
+
+        $this->undo($changeId)->assertNoContent();
+
+        $this->assertStock($gin, 20, 0, bottleSizeMl: 1000);
+        $this->assertStock($gin, 20, 0, bottleSizeMl: 700);
+    }
+
     public function test_make_cocktail_changes_nothing_when_a_bottle_is_not_in_stock(): void
     {
         [$gin, $lime] = [$this->addToInventory($this->bar), $this->addToInventory($this->bar)];

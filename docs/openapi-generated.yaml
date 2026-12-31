@@ -1861,6 +1861,9 @@ paths:
               bar_shelf:
                 description: 'Show only cocktails on the bar shelf'
                 type: boolean
+              enough_stock:
+                description: 'Show only cocktails on the bar shelf with enough stock of every ingredient. Ingredients without stock tracking only have to be on the shelf.'
+                type: boolean
               user_shelves:
                 description: "Show only cocktails on the user's shelves. Comma separated list of user IDs"
                 type: string
@@ -10321,7 +10324,7 @@ paths:
       tags:
         - 'Bar inventory'
       summary: 'Make a cocktail'
-      description: 'Take the ingredients of a cocktail from the bar stock. Amounts come from the recipe, and a sealed bottle is opened when the open one runs out. Ingredients that are left out are not changed, and neither are amounts without a volume, like leaves. Not available to guests.'
+      description: 'Take the ingredients of a cocktail from the bar stock. Amounts come from the recipe, and a sealed bottle is opened when the open one runs out. When the given bottle size is not enough, the rest comes from other sizes of the same ingredient. Ingredients that are left out are not changed, and neither are amounts without a volume, like leaves. Not available to guests.'
       operationId: makeCocktail
       parameters:
         -

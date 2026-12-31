@@ -14,6 +14,7 @@ use Kami\Cocktail\Models\BarMembership;
 use Spatie\QueryBuilder\AllowedInclude;
 use Kami\Cocktail\Services\CocktailService;
 use Kami\Cocktail\Services\BarCocktailInventoryService;
+use BarAssistant\Application\Stock\CocktailAvailabilityService;
 
 /**
  * @extends \Spatie\QueryBuilder\QueryBuilder<Cocktail>
@@ -101,6 +102,11 @@ final class CocktailQueryFilter extends QueryBuilder
                 AllowedFilter::callback('bar_shelf', function ($query, $value) {
                     if ($value === true) {
                         $query->whereIn('cocktails.id', resolve(BarCocktailInventoryService::class)->getInStockCocktails(bar()));
+                    }
+                }),
+                AllowedFilter::callback('enough_stock', function ($query, $value) {
+                    if ($value === true) {
+                        $query->whereIn('cocktails.id', resolve(CocktailAvailabilityService::class)->findAvailableCocktails(bar()->id));
                     }
                 }),
                 AllowedFilter::callback('locked_bar_cocktails', function ($query, $value) {

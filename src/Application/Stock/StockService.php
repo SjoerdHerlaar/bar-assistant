@@ -106,7 +106,7 @@ final readonly class StockService
     }
 
     /**
-     * Take the ingredients of a cocktail from the stock. Only the given bottles are used,
+     * Take the ingredients of a cocktail from the stock. Only the given ingredients are used,
      * so ingredients of the recipe without stock can be left out.
      */
     public function makeCocktail(MakeCocktailRequest $request): ?StockChangeResult
@@ -134,11 +134,7 @@ final readonly class StockService
                     ?? throw new EntityNotFoundException('Bottle is not in stock');
 
                 $volumeMl = RecipeVolume::inMl(self::getAmount($recipeIngredient, $ingredientId));
-                $newStock = $stock->useVolume(($volumeMl ?? 0) * $request->scale);
-                if (!$newStock->equals($stock)) {
-                    $this->ingredientStockRepository->save($barId, $newStock);
-                    $movements[] = StockMovement::between($stock, $newStock);
-                }
+                $movements = [...$movements, ...$this->useVolume($barId, $stock, ($volumeMl ?? 0) * $request->scale)];
             }
 
             return $movements === []
@@ -187,6 +183,35 @@ final readonly class StockService
 
             return true;
         });
+    }
+
+    /**
+     * Use the given bottle first, and take what it is short from other sizes of the same ingredient
+     *
+     * @return StockMovement[]
+     */
+    private function useVolume(BarId $barId, IngredientStock $chosenStock, float $volumeMl): array
+    {
+        $otherSizes = array_filter(
+            $this->ingredientStockRepository->findByBarId($barId),
+            static fn (IngredientStock $stock): bool => $stock->ingredientId->equals($chosenStock->ingredientId) && $stock->bottleSizeMl !== $chosenStock->bottleSizeMl,
+        );
+
+        $movements = [];
+        foreach ([$chosenStock, ...$otherSizes] as $stock) {
+            $newStock = $stock->useVolume($volumeMl);
+            if (!$newStock->equals($stock)) {
+                $this->ingredientStockRepository->save($barId, $newStock);
+                $movements[] = StockMovement::between($stock, $newStock);
+            }
+
+            $volumeMl = round($volumeMl - $stock->getTotalMl(), 2);
+            if ($volumeMl <= 0) {
+                break;
+            }
+        }
+
+        return $movements;
     }
 
     /**
