@@ -7,6 +7,7 @@ namespace Tests\Feature\Http;
 use Tests\TestCase;
 use Kami\Cocktail\Models\Bar;
 use Kami\Cocktail\Models\User;
+use Illuminate\Support\Facades\Cache;
 use Kami\Cocktail\Models\Enums\UserRoleEnum;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -122,6 +123,8 @@ class PartyModeControllerTest extends TestCase
         $this->putJson('/api/bars/1/party-mode/settings', [])->assertUnprocessable();
 
         $this->actingAsMember(UserRoleEnum::General);
+        Cache::forget('ba:bar:1');
+        $this->getJson('/api/bars/1')->assertOk()->assertJsonPath('data.access.can_add_bottles', true);
         $this->putJson('/api/bars/1/party-mode/settings', ['guests_see_only_available_cocktails' => false, 'members_can_add_bottles' => false])->assertForbidden();
         $this->assertTrue($this->bar->refresh()->settings['guests_see_only_available_cocktails']);
     }

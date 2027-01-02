@@ -11707,6 +11707,7 @@ components:
             - can_delete
             - can_activate
             - can_deactivate
+            - can_add_bottles
           properties:
             role_id:
               type: integer
@@ -11721,6 +11722,9 @@ components:
               type: boolean
               example: true
             can_deactivate:
+              type: boolean
+              example: true
+            can_add_bottles:
               type: boolean
               example: true
           type: object

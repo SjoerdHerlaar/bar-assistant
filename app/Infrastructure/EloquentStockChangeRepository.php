@@ -48,6 +48,7 @@ final class EloquentStockChangeRepository implements StockChangeRepository
             $model->change_ml = $movement->changeMl;
             $model->previous_open_volume_ml = $movement->previousStock?->openVolumeMl;
             $model->previous_sealed_count = $movement->previousStock?->sealedCount;
+            $model->added_to_shelf = $movement->isAddedToShelf;
             $model->source = $change->source->value;
             $model->cocktail_id = $change->cocktailId?->value;
             $model->save();
@@ -85,6 +86,7 @@ final class EloquentStockChangeRepository implements StockChangeRepository
                 openVolumeMl: (float) $model->previous_open_volume_ml,
                 sealedCount: (int) $model->previous_sealed_count,
             ),
+            isAddedToShelf: (bool) $model->added_to_shelf,
         );
     }
 }
