@@ -555,6 +555,23 @@ class StockControllerTest extends TestCase
         $this->undo($first)->assertConflict();
     }
 
+    public function test_undo_takes_an_ingredient_off_the_shelf_only_when_adding_the_bottle_put_it_there(): void
+    {
+        $new = Ingredient::factory()->for($this->bar)->create();
+        $onShelf = $this->addToInventory($this->bar);
+        $body = ['bottle_size_ml' => 700, 'count' => 1];
+        $first = $this->postJson("/api/bars/{$this->bar->id}/stock/bottles", [...$body, 'ingredient_id' => $new->id])->json('data.id');
+        $second = $this->postJson("/api/bars/{$this->bar->id}/stock/bottles", [...$body, 'ingredient_id' => $new->id])->json('data.id');
+        $third = $this->postJson("/api/bars/{$this->bar->id}/stock/bottles", [...$body, 'ingredient_id' => $onShelf->id])->json('data.id');
+
+        $this->undo($third)->assertNoContent();
+        $this->assertDatabaseHas('bar_ingredients', ['bar_id' => $this->bar->id, 'ingredient_id' => $onShelf->id]);
+        $this->undo($second)->assertNoContent();
+        $this->assertDatabaseHas('bar_ingredients', ['bar_id' => $this->bar->id, 'ingredient_id' => $new->id]);
+        $this->undo($first)->assertNoContent();
+        $this->assertDatabaseMissing('bar_ingredients', ['bar_id' => $this->bar->id, 'ingredient_id' => $new->id]);
+    }
+
     public function test_nothing_is_recorded_when_the_stock_stays_the_same(): void
     {
         $gin = $this->addToInventory($this->bar);

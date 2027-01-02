@@ -38,12 +38,14 @@ use Kami\Cocktail\Infrastructure\EloquentPartyModePinRepository;
             new OAT\Property(type: 'boolean', property: 'can_delete', example: true),
             new OAT\Property(type: 'boolean', property: 'can_activate', example: true),
             new OAT\Property(type: 'boolean', property: 'can_deactivate', example: true),
+            new OAT\Property(type: 'boolean', property: 'can_add_bottles', example: true),
         ], description: 'User access rights for the bar', required: [
             'role_id',
             'can_edit',
             'can_delete',
             'can_activate',
             'can_deactivate',
+            'can_add_bottles',
         ]),
         new OAT\Property(property: 'images', type: 'array', items: new OAT\Items(type: ImageResource::class), description: 'Images associated with the bar'),
         new OAT\Property(property: 'is_public', type: 'boolean', default: false, example: true),
@@ -110,6 +112,7 @@ class BarResource extends JsonResource
                 'can_delete' => $request->user()->can('delete', $this->resource),
                 'can_activate' => $request->user()->can('activate', $this->resource),
                 'can_deactivate' => $request->user()->can('deactivate', $this->resource),
+                'can_add_bottles' => $request->user()->can('addBottles', $this->resource),
             ],
             'images' => $this->when(
                 $this->relationLoaded('images'),

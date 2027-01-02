@@ -82,6 +82,7 @@ final readonly class StockService
         $settings = $this->assertTracksStock($barId);
 
         return $this->transactionManager->transaction(function () use ($request, $barId, $ingredientId, $settings): ?StockChangeResult {
+            $isAddedToShelf = !$this->inventoryService->isInStock($barId->value, $ingredientId->value);
             $this->inventoryService->putMultipleIngredientsInStock(new BarInventoryStockChangeRequest($barId->value, [$ingredientId->value]));
 
             $previousBarStock = $this->ingredientStockRepository->findByBarId($barId);
@@ -101,7 +102,7 @@ final readonly class StockService
                 return null;
             }
 
-            return $this->addToHistory($barId, $settings, StockMovementSource::AddBottle, [StockMovement::between($previousStock, $stock)], $previousBarStock);
+            return $this->addToHistory($barId, $settings, StockMovementSource::AddBottle, [StockMovement::between($previousStock, $stock, $isAddedToShelf)], $previousBarStock);
         });
     }
 
@@ -180,6 +181,13 @@ final readonly class StockService
 
             $this->stockChangeRepository->delete($barId, $change->id);
             $this->updateShoppingList($barId, $settings, $previousBarStock);
+
+            // Without stock it would count as something there is always enough of
+            foreach ($change->movements as $movement) {
+                if ($movement->isAddedToShelf) {
+                    $this->inventoryService->removeMultipleIngredientsFromStock(new BarInventoryStockChangeRequest($barId->value, [$movement->ingredientId->value]));
+                }
+            }
 
             return true;
         });

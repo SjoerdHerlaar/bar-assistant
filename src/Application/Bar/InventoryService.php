@@ -7,6 +7,7 @@ namespace BarAssistant\Application\Bar;
 use BarAssistant\Domain\Bar\BarId;
 use BarAssistant\Domain\Ingredient\IngredientId;
 use BarAssistant\Domain\Bar\BarInventoryRepository;
+use BarAssistant\Domain\Bar\IngredientInventoryItem;
 use BarAssistant\Domain\Bar\IngredientInventoryStatus;
 use BarAssistant\Application\Exception\EntityNotFoundException;
 use BarAssistant\Application\Bar\DTO\BarInventoryStockChangeRequest;
@@ -33,6 +34,16 @@ final readonly class InventoryService
         }
 
         $this->barInventoryRepository->save($barInventory);
+    }
+
+    public function isInStock(int $barId, int $ingredientId): bool
+    {
+        $barInventory = $this->barInventoryRepository->findByBarId(new BarId($barId));
+
+        return $barInventory !== null && array_any(
+            $barInventory->getInStockIngredients(),
+            static fn (IngredientInventoryItem $item): bool => $item->ingredientId->equals(new IngredientId($ingredientId)),
+        );
     }
 
     public function removeMultipleIngredientsFromStock(BarInventoryStockChangeRequest $request): void
